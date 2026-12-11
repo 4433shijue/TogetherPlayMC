@@ -34,6 +34,7 @@
 **/*.pem
 /desktop/*
 !/desktop/main.cjs
+!/desktop/service-startup.cjs
 !/desktop/preload.cjs
 !/desktop/start.html
 !/desktop/start.js
@@ -52,6 +53,7 @@
 !/scripts/build-dog-ear-fixtures.mjs
 !/scripts/package-release.mjs
 !/scripts/qa-package.mjs
+!/scripts/qa-desktop-connect.mjs
 !/scripts/qa-v016-ui.mjs
 !/scripts/qa-cobble-game.mjs
 !/scripts/qa-pack-drop.mjs

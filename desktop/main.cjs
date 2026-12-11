@@ -1,5 +1,6 @@
 const {app,BrowserWindow,Tray,Menu,ipcMain,dialog,shell,nativeImage}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
+const {readState,createServiceWaiter}=require('./service-startup.cjs');
 const root=process.env.TOGETHER_ROOT||[path.resolve(__dirname,'..'),path.resolve(__dirname,'../..')].find(p=>fs.existsSync(path.join(p,'src/server.mjs')));
 function dataDirectory(){
  if(process.env.TOGETHER_DATA?.trim())return path.resolve(process.env.TOGETHER_DATA.trim());
@@ -43,17 +44,27 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
 }
 function trusted(target){try{const u=new URL(target);return u.origin===url||target===require('node:url').pathToFileURL(startFile).href;}catch{return false;}}
 function guard(event){if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!trusted(event.senderFrame.url))throw Error('不允许此页面调用桌面功能。');}
-async function state(){try{const r=await fetch(url+'/api/state',{signal:AbortSignal.timeout(1500)}),s=await r.json();if(s.app!=='TogetherPlayMC')throw Error('端口被其他程序占用。请关闭占用该端口的程序，或在启动设置中更换端口。');return s;}catch(e){if(/端口/.test(e.message))throw e;return null;}}
+function state(){return readState(port);}
+const logFile=path.join(dataRoot,'logs/service.log');
+function liveOwner(){
+ let lock;try{lock=JSON.parse(fs.readFileSync(path.join(dataRoot,'service.lock'),'utf8'));}catch{return null;}
+ if(!Number.isInteger(lock?.pid)||lock.pid<=0||!Number.isInteger(lock.port))return null;
+ try{process.kill(lock.pid,0);}catch(e){if(e.code!=='EPERM')return null;}
+ return lock;
+}
+function launch(port){
+ const node=path.join(root,'runtime/node/node.exe');if(!fs.existsSync(node))throw Error('缺少本地运行时，请解压完整安装包。');
+ fs.mkdirSync(path.dirname(logFile),{recursive:true});const log=fs.openSync(logFile,'a');
+ try{
+   const child=spawn(node,[path.join(root,'src/server.mjs')],{cwd:root,detached:true,windowsHide:true,stdio:['ignore',log,log],env:{...process.env,TOGETHER_PORT:String(port),TOGETHER_DATA:dataRoot}});
+   child.unref();return child;
+ }finally{fs.closeSync(log);}
+}
+const waitForService=createServiceWaiter({launch,owner:liveOwner,logFile});
 async function connect(){
  if(starting)return starting;
  starting=(async()=>{
-   if(!(await state())){
-     const node=path.join(root,'runtime/node/node.exe');if(!fs.existsSync(node))throw Error('缺少本地运行时，请解压完整安装包。');
-     fs.mkdirSync(path.join(dataRoot,'logs'),{recursive:true});const log=fs.openSync(path.join(dataRoot,'logs/service.log'),'a');
-     const child=spawn(node,[path.join(root,'src/server.mjs')],{cwd:root,detached:true,windowsHide:true,stdio:['ignore',log,log],env:{...process.env,TOGETHER_PORT:String(port),TOGETHER_DATA:dataRoot}});child.on('error',()=>{});child.unref();fs.closeSync(log);
-     let ready=false;for(let i=0;i<80;i++){await new Promise(r=>setTimeout(r,250));if(await state()){ready=true;break;}}
-     if(!ready)throw Error('本地服务没有启动成功。查看 '+path.join(dataRoot,'logs/service.log')+'；端口 '+port+' 可能已被占用。关闭占用程序后重试，或在 CMD 中设置 TOGETHER_PORT。');
-   }
+   await waitForService(port);
    await win.loadURL(url);win.show();return {url};
  })().finally(()=>starting=null);return starting;
 }
