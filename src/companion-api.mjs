@@ -1,5 +1,5 @@
 import {appVersion} from './version.mjs';
-import {sameTarget} from './game-versions.mjs';
+import {sameTarget,gameTarget} from './game-versions.mjs';
 import {keepsakes} from './keepsakes.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {PackKnowledge} from './pack-knowledge.mjs';
@@ -69,7 +69,13 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
   const auth=req=>{const token=Buffer.from(String(req.headers.authorization??'').replace(/^Bearer /,''));return profiles.find(p=>token.length===Buffer.byteLength(p.token)&&timingSafeEqual(token,Buffer.from(p.token)));};
   return {
     chat,knowledge,profiles,journey,voice,imports,
-    publicState:()=>({profiles:profiles.map(publicProfile),knowledge:knowledge.packs().map(p=>knowledge.status(p.id))}),
+    publicState:()=>{
+      const focus=store.get('setupFocus',{}),pack=focus.pack?knowledge.pack(focus.pack):null;
+      const bound=pack?imports.bound(pack.id):[],link=bound.find(b=>b.id===focus.instance)??(bound.length===1?bound[0]:null);
+      const target=pack?(link&&profiles.find(p=>p.gameDir.toLowerCase()===link.path.toLowerCase())):(profiles.find(p=>p.id===focus.profile)??(profiles.length===1?profiles[0]:null));
+      const profile=target||link,stored=target&&store.get('installation:'+target.id);
+      return {profiles:profiles.map(publicProfile),knowledge:knowledge.packs().map(p=>knowledge.status(p.id)),setup:{pack:pack&&{id:pack.id,name:pack.name},instance:link?.id,profileId:target?.id,name:profile?.name,path:target?.gameDir||link?.path,version:profile?.version,loader:profile?.loader,canInstall:link?.canInstall??Boolean(target&&gameTarget(target.version??'1.20.1',target.loader)),installed:!!stored,live:chat.client&&chat.seq>=0&&chat.now()-chat.lastSeen<12000?{profileId:chat.client.profileId,roleId:chat.role?.id,world:chat.observation?.worldName||chat.world}:null}};
+    },
     async native(req,res,url,body) {
       if(url.pathname==='/companion/v1/health'){json(res,200,{app:'TogetherPlayMC',version:appVersion,protocol:1,capabilities:journeyCapabilities,mode:getMode()});return;}
       const profile=auth(req);if(!profile){json(res,403,{error:'伙伴配对凭据无效，请在控制台重新安装配置。'});return;}
@@ -79,6 +85,7 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
       if(route==='handshake'&&req.method==='POST'){
         if(b.protocol!==1){json(res,409,{error:'伙伴模组与服务协议不匹配，请更新模组。'});return;}
         if(typeof b.world!=='string'||!/^[-\w:]{1,200}$/.test(b.world))throw new Error('世界标识无效。');
+        if(!role())throw Error('请先选择伙伴。');
         const result=chat.attach({profileId:profile.id,clientId:b.clientId,playSessionId:b.playSessionId,world:`${profile.id}:${b.world}`,pack:profile.id,role:role()});
         chat.client.buildVersion=String(b.buildVersion??'unknown').slice(0,40);json(res,200,{...result,serviceVersion:appVersion,cursor:sequence});
         if(!autoIndexed.has(profile.id)&&!knowledge.jobs.has(profile.id)){autoIndexed.add(profile.id);void index(profile);}return;
@@ -119,14 +126,15 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
         const b=await body(req);let result;
         if(b.action==='start')result=imports.start(b);
         else if(b.action==='cancel'){imports.cancel(b.id);result=imports.state();}
+        else if(b.action==='focus'){if(!knowledge.pack(b.pack))throw Error('资料包不存在。');store.set('setupFocus',{pack:b.pack,instance:b.profileId});result={ok:true};}
         else if(b.action==='matches')result=await imports.matches(b.pack,b.root,b.cached===true);
         else if(b.action==='remember-root'||b.action==='forget-root'){await imports.matcher.root(b.root,b.action==='forget-root');result=imports.state();}
-        else if(b.action==='bind'||b.action==='unbind')result=await imports.bind(b.pack,b.profileId,b.action==='unbind');
+        else if(b.action==='bind'||b.action==='unbind'){result=await imports.bind(b.pack,b.profileId,b.action==='unbind');store.set('setupFocus',{pack:b.pack,instance:b.action==='bind'?b.profileId:null});}
         else if(b.action==='supplement')result=imports.supplement(b.pack,b.profileId);
         else if(b.action==='search')result=imports.search(b.pack,b.query,b.instance);
         else if(b.action==='install'){
           const p=await imports.installCandidate(b.pack,b.profileId);if(chat.client?.profileId===p.id)throw Error('请先退出游戏再安装。');
-          result=await installProfile(p,{endpoint:`http://127.0.0.1:${req.socket.localPort}`,directory});imports.installed(b.pack,b.profileId,p);store.set('installation:'+p.id,result);void index(p);
+          result=await installProfile(p,{endpoint:`http://127.0.0.1:${req.socket.localPort}`,directory,previous:store.get('installation:'+p.id)});imports.installed(b.pack,b.profileId,p);store.set('installation:'+p.id,result);void index(p);
         }
         else throw Error('无效的资料库操作。');
         json(res,200,result);return true;
@@ -142,16 +150,16 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
         case '/api/companion/profile': {
           const p=await validateGame(b),existing=profiles.find(x=>x.gameDir.toLowerCase()===p.gameDir.toLowerCase());
           if(existing){if(!sameTarget(existing,p))throw Error('这个目录已用于其他版本或加载器，请先在启动器中启用实例隔离。');if(chat.client?.profileId===existing.id)throw Error('先退出当前世界再修改游戏配置。');Object.assign(existing,p,{id:existing.id});}
-          else profiles.push(pairProfile(store,p));store.set('gameProfiles',profiles.map(publicProfile));json(res,200,{profiles:profiles.map(publicProfile)});break;
+          else profiles.push(pairProfile(store,p));store.set('setupFocus',{profile:existing?.id??p.id});store.set('gameProfiles',profiles.map(publicProfile));json(res,200,{profiles:profiles.map(publicProfile)});break;
         }
-        case '/api/companion/restore': {const p=profiles.find(p=>p.id===b.profileId),m=p&&store.get('installation:'+p.id);if(!m)throw Error('还没有可恢复的安装备份。');json(res,200,await restoreProfile(m));break;}
+        case '/api/companion/restore': {const p=profiles.find(p=>p.id===b.profileId),m=p&&store.get('installation:'+p.id);if(!m)throw Error('还没有可恢复的安装备份。');const restored=await restoreProfile(m);store.set('installation:'+p.id,null);json(res,200,restored);break;}
         case '/api/companion/mode':
           if(!['companion','legacy'].includes(b.mode))throw new Error('陪伴模式无效。');
           legacy.leave();chat.detach();setMode(b.mode);json(res,200,{mode:b.mode});break;
         case '/api/companion/install': {
           const p=profiles.find(p=>p.id===b.profileId);if(!p)throw new Error('游戏配置不存在。');
           if(chat.client?.profileId===p.id)throw new Error('请先保存并退出这个游戏，再安装模组。');
-          const result=await installProfile(p,{endpoint:`http://127.0.0.1:${req.socket.localPort}`,directory});store.set('installation:'+p.id,result);void index(p);json(res,200,result);break;
+          const result=await installProfile(p,{endpoint:`http://127.0.0.1:${req.socket.localPort}`,directory,previous:store.get('installation:'+p.id)});store.set('installation:'+p.id,result);store.set('setupFocus',{profile:p.id});void index(p);json(res,200,result);break;
         }
         case '/api/companion/knowledge':json(res,200,knowledge.packs().map(p=>knowledge.status(p.id)));break;
         case '/api/companion/reindex':{const p=profiles.find(p=>p.id===b.profileId);if(!p)throw new Error('游戏配置不存在。');chat.cancelOverview(p.id);void index(p);json(res,202,{ok:true});break;}

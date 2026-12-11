@@ -71,7 +71,7 @@ export class Store {
       for(const key of ['dogBreed','coatPattern','muzzleColor','innerEarColor','noseColor','markingColor','markingColor2'])if(appearance[key]===undefined){appearance[key]=animalDefaults[key];changed=true;}
       if(changed){role.appearance=appearance;this.db.prepare('UPDATE roles SET json=? WHERE id=?').run(JSON.stringify(role),row.id);}
     }
-    if (!this.roles().length) this.saveRole({});
+    if (!this.get('roleLibraryInitialized')) {if (!this.roles().length)this.saveRole({});this.set('roleLibraryInitialized',true);}
     // Interrupted work is recorded, never silently resumed against a different world.
     this.db.prepare("UPDATE tasks SET status='interrupted' WHERE status='running'").run();
     this.db.prepare("UPDATE plans SET status='interrupted' WHERE status='running'").run();

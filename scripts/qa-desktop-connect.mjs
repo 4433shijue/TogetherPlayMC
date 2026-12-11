@@ -38,6 +38,16 @@ try{
  assert.equal(state.app,'TogetherPlayMC');assert.equal(path.resolve(state.storage.directory),data);
  assert.equal((await fs.readFile(pidFile,'utf8')).trim().split(/\s+/).length,1);
  console.log('One click reached the console after '+((Date.now()-start)/1000).toFixed(1)+'s, one isolated backend launch.');
+ const timingFile=path.join(data,'logs','desktop-startup.log');
+ const rows=async()=>JSON.parse('['+(await fs.readFile(timingFile,'utf8')).trim().split(/\r?\n/).join(',')+']');
+ await page.waitForFunction(()=>document.querySelector('.workflow h2')?.textContent);
+ await page.goBack();await page.locator('#connect').click();
+ await page.waitForURL('http://127.0.0.1:'+port+'/',{timeout:15000});
+ await page.waitForFunction(()=>document.querySelector('.workflow h2')?.textContent);
+ let times=[];for(let i=0;i<30;i++){times=await rows();if(times.length>=4)break;await delay(100);}
+ assert.deepEqual(times.map(r=>r.stage),['desktop-ready','home-interactive','desktop-ready','home-interactive']);
+ assert.equal((await fs.readFile(pidFile,'utf8')).trim().split(/\s+/).length,1);
+ console.log('Cold/warm desktop timings:',JSON.stringify(times.map(r=>[r.stage,r.ms])));
 }finally{
  try{
    const pids=await fs.readFile(pidFile,'utf8').catch(()=> '');

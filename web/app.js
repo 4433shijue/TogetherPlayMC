@@ -1,3 +1,4 @@
+import {setupWorkflows} from '/workflows.js';
 import {setupCacheUI} from '/cache-ui.js';
 import {setupMemoryEngine} from '/memory-engine.js';
 import {setupStorage} from '/storage.js';
@@ -18,6 +19,7 @@ setupMemoryEngine({api,run,toast,getState:()=>state});
 const plusUI=setupPlus({getState:()=>state,api,toast,run,refresh});Object.assign(pageTitles,{connect:'从这里连上你的世界。',usage:'让每次接话都值得。',archive:'把以前的话找回来。',places:'记得回家的路。'});
 const cacheUI=setupCacheUI({api,run,toast,getState:()=>state,onFinished:()=>plusUI.load('usage')});
 const storageUI=setupStorage({api,run,toast,getState:()=>state});pageTitles.storage='把共同经历好好留住。';
+const workflows=setupWorkflows({api,run,toast,refresh,state:()=>state,roleId:()=>roleId});
 setupVoice({api,toast,run});pageTitles.voice='让声音也陪在身边。';
 const contextUI=setupContext({getState:()=>state,api,toast,run});pageTitles.context='看清每一次对话。';
 document.querySelector('main').append(document.querySelector('footer'));
@@ -122,7 +124,7 @@ function renderPlans(){
 $('work-form').onsubmit=run(async()=>{await api('/api/household',{enabled:true,radius:Number($('work-radius').value)});await refresh();toast('工作区已划好，现在可以交代分工。');});
 $('work-disable').onclick=run(async()=>{await api('/api/household',{enabled:false});await refresh();toast('已结束分工，原任务进度保留。');});
 $('storage-form').onsubmit=run(async()=>{if(!$('storage-position').value)throw new Error('请先选择附近容器。');await api('/api/household/containers',{...JSON.parse($('storage-position').value),name:$('storage-name').value,category:$('storage-category').value});$('storage-name').value='';await refresh();toast('已记住这个分类箱，允许查看和存入。');});
-async function refresh(){state=await api('/api/state');roleId??=state.selectedRole;renderState();renderEvents();renderRoles();renderPlans();renderCompanion();journeyUI.render();contextUI.render();plusUI.render();cacheUI.render();}
+async function refresh(){state=await api('/api/state');const was=roleId;if(!state.roles.some(r=>r.id===roleId))roleId=state.selectedRole??state.roles[0]?.id;$('role-form').hidden=!roleId;if(was!==roleId&&roleId)fillRole();workflows.render();renderState();renderEvents();renderRoles();renderPlans();renderCompanion();journeyUI.render();contextUI.render();plusUI.render();cacheUI.render();}
 
 function fillAppearance(role){const a=role.appearance??{mode:'solid',color:'#88C9B0',color2:'#F3D69B'};$('orb-mode').value=a.mode;$('orb-color').value=a.color;$('orb-color2').value=a.color2;journeyUI.fillAppearance(role);}
 for(const id of ['survival-status','practice-status','pause'])$(id)?.closest('article')?.classList.add('legacy-only');
@@ -158,7 +160,7 @@ function renderDraft(){const session=state?.session??{};$('reply-draft').hidden=
 $('play-mode').onchange=run(async()=>{await api('/api/companion/mode',{mode:$('play-mode').value});await refresh();toast(state.mode==='legacy'?'已切换旧版操作模式，重新准备环境并重启游戏后使用。':'已切换球体伙伴模式。');});
 $('cancel-reply').onclick=run(async()=>{await api('/api/stop',{});await refresh();});
 $('toggle-proactive').onclick=run(async()=>{const role=state.roles.find(r=>r.id===state.selectedRole);await api('/api/roles',{id:role.id,chatter:role.chatter==='quiet'?'natural':'quiet'});await refresh();});
-await refresh();fillProvider();renderRoles();fillRole();const stream=new EventSource('/api/events');let refreshTimer;stream.addEventListener('update',event=>{const e=JSON.parse(event.data);if(e.type==='companion_progress'&&state?.selectedRole===e.role&&state.session.world===e.world){state.session.replyDraft=e.data.text;state.session.generationLabel=e.data.label;state.session.generation=e.data.label?'thinking':'idle';renderDraft();return;}clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>refresh().catch(()=>{}),150);});stream.onerror=()=>{$('status').textContent='控制台连接中断，正在重连';};setInterval(()=>refresh().catch(()=>{}),4000);
+await refresh();void window.togetherDesktop?.homeReady?.().catch(()=>{});fillProvider();renderRoles();fillRole();const stream=new EventSource('/api/events');let refreshTimer;stream.addEventListener('update',event=>{const e=JSON.parse(event.data);if(e.type==='companion_progress'&&state?.selectedRole===e.role&&state.session.world===e.world){state.session.replyDraft=e.data.text;state.session.generationLabel=e.data.label;state.session.generation=e.data.label?'thinking':'idle';renderDraft();return;}clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>refresh().catch(()=>{}),150);});stream.onerror=()=>{$('status').textContent='控制台连接中断，正在重连';};setInterval(()=>refresh().catch(()=>{}),4000);
 
 function setupContext({getState,api,run,toast}){
  const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};

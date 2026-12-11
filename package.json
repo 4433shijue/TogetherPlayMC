@@ -1,6 +1,6 @@
 {
   "name": "togetherplaymc",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "private": true,
   "type": "module",
   "description": "Minecraft 1.20.1 本地 AI 陪玩、角色、记忆与生活冒险控制台。",

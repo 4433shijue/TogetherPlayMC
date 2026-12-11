@@ -10,9 +10,11 @@ import {createPracticeWorld} from '../src/practice-world.mjs';
 import {installProfile} from '../src/companion-install.mjs';
 import {Store} from '../src/store.mjs';
 import {unzipSync} from 'fflate';
-const qa=path.resolve('runtime/qa-cobble1211'),game=path.join(qa,'game'),assets=path.join(qa,'launcher/assets'),libs=path.join(qa,'launcher/libraries');
+const connectionOnly=process.argv.includes('--connection-only');
+const qa=path.resolve('runtime/qa-cobble1211'),assets=path.join(qa,'launcher/assets'),libs=path.join(qa,'launcher/libraries');
 const dir=await fs.mkdtemp(path.resolve('work/cobble-live-')),meta=JSON.parse(await fs.readFile(path.join(qa,'metadata.json'),'utf8'));
-const profile={id:'qa-cobble',name:'Cobblemon QA',version:'1.21.1',loader:'fabric',gameDir:game},owner='TogetherHost';
+const game=connectionOnly?path.join(dir,'ABC'):path.join(qa,'game');if(connectionOnly)await fs.mkdir(game);
+const profile={id:'qa-cobble',name:connectionOnly?'ABC':'Cobblemon QA',version:'1.21.1',loader:'fabric',gameDir:game},owner='TogetherHost';
 const store=new Store(dir);store.set('provider',{protocol:'openai',url:'http://127.0.0.1:1',model:'offline acceptance',toolMode:'native'});store.saveRole({...store.roles()[0],chatter:'quiet'});store.close();
 const model=async(_c,input)=>{
  const last=input.messages.at(-1);
@@ -37,7 +39,19 @@ const argfile=path.join(dir,'args.txt');await fs.writeFile(argfile,args.map(a=>'
 const logfile=path.join(dir,'game.log'),fd=sync.openSync(logfile,'a'),child=spawn(path.join(process.env.JAVA21_HOME||process.env.JAVA_HOME,'bin/javaw.exe'),['@'+argfile],{cwd:game,windowsHide:true,stdio:['ignore',fd,fd]});sync.closeSync(fd);
 console.log('START',child.pid,dir,app.url,world.name);let baseline,configured=false,success=false,closing=false,recipe;
 function stop(){if(closing)return;closing=true;spawn('powershell.exe',['-NoProfile','-Command',`$p=Get-Process -Id ${child.pid} -ErrorAction SilentlyContinue;if($p){$null=$p.CloseMainWindow()}`],{windowsHide:true,stdio:'ignore'}).unref();setTimeout(()=>{if(child.exitCode===null)child.kill();},18000).unref();}
-const timer=setInterval(async()=>{try{const c=app.companion.chat,k=app.companion.knowledge;if(!c.observation?.giftBridge)return;
+const timer=setInterval(async()=>{try{const c=app.companion.chat,k=app.companion.knowledge;if(!c.observation||!connectionOnly&&!c.observation.giftBridge)return;
+ if(connectionOnly){
+   if(closing)return;const state=await (await fetch(app.url+'/api/state')).json();
+   const live=state.companion.setup.live,log=await fs.readFile(logfile,'utf8');
+   if(live?.profileId===profile.id&&live.roleId===state.selectedRole&&live.world&&log.includes('LIVE_TURN')){
+     success=true;console.log('LIVE_CONNECTION',profile.name,state.roles.find(r=>r.id===live.roleId).name,live.world,dir,child.pid);
+     const marks=await fs.readdir(path.join(game,'screenshots')).catch(()=>[]);
+     const ps="Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class KeyQA{[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr k,IntPtr l);}';$h=(Get-Process -Id "+child.pid+").MainWindowHandle;[KeyQA]::PostMessage($h,256,113,3932161);Start-Sleep -Milliseconds 130;[KeyQA]::PostMessage($h,257,113,([intptr](-1070006271)))";
+     closing=true;const capture=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',ps],{windowsHide:true,stdio:'ignore'});await new Promise(r=>capture.once('exit',r));
+     for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,300));const f=(await fs.readdir(path.join(game,'screenshots')).catch(()=>[])).find(f=>f.endsWith('.png')&&!marks.includes(f));if(f){await fs.copyFile(path.join(game,'screenshots',f),path.join(dir,'world.png'));console.log('SCREENSHOT',path.join(dir,'world.png'));break;}}
+     closing=false;stop();
+   }return;
+ }
  const qty=c.observation.inventory.filter(i=>i.id==='cobblemon:poke_ball').reduce((a,i)=>a+i.count,0);if(!configured){baseline=qty;c.gifts.configure('role');configured=true;console.log('WORLD',c.world,'BASELINE',qty);}
  if(!recipe&&k.store.get('runtime-ready:'+k.runtimeKey(profile.id,c.world))){const recipes=k.db.prepare("SELECT text,source FROM companion_documents WHERE pack=? AND id=?").all(k.runtimeKey(profile.id,c.world),'runtime:recipe:cobblemon:poke_ball');if(recipes.length){recipe=JSON.parse(recipes[0].text);console.log('ACTUAL_RECIPE',recipe.id,recipe.result,recipes[0].source);}}
  const receipt=app.store.db.prepare("SELECT json FROM events WHERE type='gift_receipt' ORDER BY id DESC LIMIT 1").get();
@@ -45,6 +59,6 @@ const timer=setInterval(async()=>{try{const c=app.companion.chat,k=app.companion
  const turn=log.match(/LIVE_TURN orb=([\d.]+) player=([\d.]+)/);
  success=last.status==='dropped'&&last.itemId==='cobblemon:poke_ball'&&+move?.[1]>4&&+move?.[2]>2&&+move?.[3]<8&&+turn?.[1]<.1&&+turn?.[2]<.1&&log.includes('LIVE_NATIVE_CHAT_SENT');console.log('AUDIT',JSON.stringify({success,qty,baseline,last,move:move?.[0],turn:turn?.[0]}));stop();}}
  catch(e){console.error(e);stop();}},1700);
-const limit=setTimeout(()=>{console.log('TIMEOUT');stop();},15*60000);
+const limit=setTimeout(()=>{console.log('TIMEOUT');stop();},(connectionOnly?5:15)*60000);
 await new Promise(resolve=>child.once('exit',resolve));clearInterval(timer);clearTimeout(limit);console.log('GAME_CLOSED',success);if(!success)process.exitCode=1;
 }finally{await app.close();}

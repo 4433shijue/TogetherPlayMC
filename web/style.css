@@ -71,3 +71,6 @@ nav{max-height:calc(100vh - 245px);overflow-y:auto;scrollbar-width:thin}
 .personality-settings{margin:18px 0}.personality-sample{padding:16px 18px;background:#f2f5ed;border-radius:12px;margin:12px 0}.personality-sample p{margin:8px 0}.personality-sample blockquote{margin:12px 0 0;padding-left:12px;border-left:3px solid #8ebca8;color:#39584a}.personality-settings [hidden]{display:none}
 
 .reply-draft{padding:14px 18px;margin:12px 0;border-left:3px solid #88c9b0;background:#f0f6f1;border-radius:8px}.reply-draft p{white-space:pre-wrap;overflow-wrap:anywhere}.reply-draft small{color:#456358}.memory-revision{border-top:1px solid #d5dfd8;padding:12px 0}#snapshot-preview{max-width:680px;width:calc(100vw - 64px)}#storage-location,#snapshot-location{overflow-wrap:anywhere}
+.workflow{padding:14px 0 18px;border-bottom:1px solid #c8d3ce;margin-bottom:18px;min-width:0;overflow-wrap:anywhere}
+.workflow h2{font-size:1.25rem;margin:0 0 .5rem}.workflow details{margin-top:.6rem}.workflow select,.workflow input{max-width:100%}
+.companion-mode #page-play.setup-in-progress .hero,.companion-mode #page-play.setup-in-progress .quick-setup{display:none}

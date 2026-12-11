@@ -1,5 +1,5 @@
 import {gameTargets,companionJar} from '../src/game-versions.mjs';
-import {appVersion} from '../src/version.mjs';
+import {companionBuildVersion as appVersion} from '../src/version.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';

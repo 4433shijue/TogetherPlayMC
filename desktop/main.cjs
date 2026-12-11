@@ -61,14 +61,18 @@ function launch(port){
  }finally{fs.closeSync(log);}
 }
 const waitForService=createServiceWaiter({launch,owner:liveOwner,logFile});
+let timing;
+function timingLog(stage,ms){try{fs.mkdirSync(path.dirname(logFile),{recursive:true});fs.appendFileSync(path.join(path.dirname(logFile),'desktop-startup.log'),JSON.stringify({at:new Date().toISOString(),stage,ms:Math.round(ms)})+'\n');}catch{}}
 async function connect(){
  if(starting)return starting;
  starting=(async()=>{
-   await waitForService(port);
+   const begin=performance.now();await waitForService(port);
+   timing=performance.now();timingLog('desktop-ready',timing-begin);
    await win.loadURL(url);win.show();return {url};
  })().finally(()=>starting=null);return starting;
 }
 ipcMain.handle('connect',(e)=>{guard(e);return connect();});
+ipcMain.handle('home-ready',e=>{guard(e);if(e.senderFrame.url===url+'/'&&timing!=null){timingLog('home-interactive',performance.now()-timing);timing=null;}});
 ipcMain.handle('port',async(e,value)=>{guard(e);if(value!==undefined){if(starting)throw Error('请等连接结束再修改。');if(!Number.isInteger(value)||value<1024||value>65535)throw Error('端口应为 1024–65535。');port=value;url='http://127.0.0.1:'+port;fs.mkdirSync(dataRoot,{recursive:true});fs.writeFileSync(path.join(dataRoot,'connection.json'),JSON.stringify({port}));}return port;});
 ipcMain.handle('choose-folder',async e=>{guard(e);const r=await dialog.showOpenDialog(win,{title:'选择 PCL 或游戏版本文件夹',properties:['openDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('open-web',async e=>{guard(e);await shell.openExternal(url);});

@@ -37,7 +37,7 @@ async function hasFabricApi(mods){
   return false;
 }
 
-export async function installProfile(profile,{endpoint,directory,dist=path.join(root,'artifacts/mods')}={}) {
+export async function installProfile(profile,{endpoint,directory,previous,dist=path.join(root,'artifacts/mods')}={}) {
   await assertGamesClosed();
   const target=gameTarget(profile.version??'1.20.1',profile.loader);if(!target)throw new Error('不支持这个 Minecraft 版本与加载器组合。');
   const game=path.resolve(profile.gameDir),mods=path.join(game,'mods'),cfg=path.join(game,'config');
@@ -55,6 +55,14 @@ export async function installProfile(profile,{endpoint,directory,dist=path.join(
       if(createHash('sha1').update(data).digest('hex')!==sha.trim())throw new Error('Fabric API 校验失败。');await fs.writeFile(cache,data);
     }
     apiArtifact={name:apiName,data};
+  }
+  if(previous&&!apiArtifact&&previous.installed===name&&previous.profile?.gameDir===profile.gameDir){
+    try{
+      const config=JSON.parse(await fs.readFile(path.join(cfg,'together-companion.json'),'utf8'));
+      const launcher=await fs.readFile(path.join(cfg,'together-companion-start.vbs'),'utf16le');
+      const managed=(await fs.readdir(mods)).filter(n=>managedCompanion(n)||n==='togetherplay-bridge.jar');
+      if(managed.length===1&&managed[0]===name&&config.profileId===profile.id&&config.token===profile.token&&config.endpoint===endpoint&&launcher.includes(path.join(root,'src/server.mjs'))&&launcher.includes(path.resolve(directory))&&(await fs.readFile(path.join(mods,name))).equals(jar))return {...previous,unchanged:true};
+    }catch{/* Missing or stale managed files need a normal installation. */}
   }
   const backup=path.join(root,'work','v06-install-backups',profile.id,new Date().toISOString().replaceAll(':','-'));
   await fs.mkdir(backup,{recursive:true});const changes=[];

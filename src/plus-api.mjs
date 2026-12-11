@@ -1,6 +1,6 @@
 import {confirmMemory,reviseMemory,memoryMeta} from './memory-continuity.mjs';
 import {inspectModBuild} from './mod-build.mjs';
-import {appVersion} from './version.mjs';
+import {appVersion,companionBuildVersion} from './version.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {placeSuggestions,decidePlace} from './place-dialogue.mjs';
@@ -41,7 +41,7 @@ export async function plusAction({store,companion,cacheTest,role,provider,port,s
      profiles.push({build,id:p.id,name:p.name,gameDir:p.gameDir,loader:p.loader,installed,paired,endpointMatches,exists,restorable:Boolean(store.get('installation:'+p.id)),hint:!exists?'找不到游戏目录，请重新添加。':!installed?'退出游戏后点击安装伙伴。':!paired||!endpointMatches?'配置与服务不一致，退出游戏后重新安装伙伴。':build.status!=='current'?build.hint:'安装配置正常，模组已是当前版本。使用 PCL 进入单人世界。'});
    }
    const model=provider(),latest=store.context.list(role).requests.find(r=>r.kind!=='historical');
-   return {version:appVersion,service:'本地服务已启动',url:'http://127.0.0.1:'+port,connected:Boolean(chat.client),world:chat.observation?.worldName??'',modelReady:Boolean(model.model&&model.url&&model.key),model:model.model,gameBuildVersion:chat.client?.buildVersion??null,latest:latest?{status:latest.status,error:latest.error,time:latest.created}:null,profiles,storage:storage?{directory:storage.directory,source:storage.source,migration:storage.migration,integrity:storage.integrity??null}:null,advice:chat.client?'已经进入世界，按 T 和伙伴聊天；F8 管理回忆和打算。':'等待你打开游戏并进入单人存档。服务启动不会替你启动 PCL。'};
+   return {version:appVersion,companionBuildVersion,service:'本地服务已启动',url:'http://127.0.0.1:'+port,connected:Boolean(chat.client),world:chat.observation?.worldName??'',modelReady:Boolean(model.model&&model.url&&model.key),model:model.model,gameBuildVersion:chat.client?.buildVersion??null,latest:latest?{status:latest.status,error:latest.error,time:latest.created}:null,profiles,storage:storage?{directory:storage.directory,source:storage.source,migration:storage.migration,integrity:storage.integrity??null}:null,advice:chat.client?'已经进入世界，按 T 和伙伴聊天；F8 管理回忆和打算。':'等待你打开游戏并进入单人存档。服务启动不会替你启动 PCL。'};
  }
  throw Error('未知控制台功能。');
 }

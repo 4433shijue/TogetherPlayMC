@@ -1,21 +1,22 @@
 const {setTimeout:sleep}=require('node:timers/promises');
 
-async function readState(port,request=fetch){
+async function readState(port,request=fetch,healthOnly=false){
  const conflict=()=>Error('端口 '+port+' 已被其他程序占用。请关闭占用程序，或在启动设置中更换端口。');
  let r;
- try{r=await request('http://127.0.0.1:'+port+'/api/state',{redirect:'manual',signal:AbortSignal.timeout(5000)});}catch{return null;}
+ try{r=await request('http://127.0.0.1:'+port+(healthOnly?'/api/health':'/api/state'),{redirect:'manual',signal:AbortSignal.timeout(5000)});}catch{return null;}
  if(!r.ok){
    await r.body?.cancel();
+   if(healthOnly&&r.status===404)return readState(port,request);
    if(r.status>=500)return null;
    throw conflict();
  }
  let state;
  try{state=await r.json();}catch(e){if(e instanceof SyntaxError)throw conflict();return null;}
  if(state?.app!=='TogetherPlayMC')throw conflict();
- return state;
+ return !healthOnly||state.ready===true?state:null;
 }
 
-function createServiceWaiter({probe=readState,launch,owner,logFile,now=()=>performance.now(),wait=sleep,timeout=120000}){
+function createServiceWaiter({probe=port=>readState(port,fetch,true),launch,owner,logFile,now=()=>performance.now(),wait=sleep,timeout=120000}){
  // Retain a live launch across a UI timeout; a retry must not create another backend.
  let pending;
  return async function waitForService(port){

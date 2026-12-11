@@ -88,7 +88,7 @@ export class PackImports{
           link.index=pack.id;this.store.set('pack-instance-links',links);j.pack=link.pack;
         }else{
           if(input.folder&&!input.profile)this.store.set('pack-import-folder:'+pack.id,await fs.realpath(input.folder));
-          j.pack=pack.id;void this.matcher.matches(pack.id).catch(()=>{});
+          this.store.set('setupFocus',{pack:pack.id});j.pack=pack.id;void this.matcher.matches(pack.id).catch(()=>{});
         }
         j.status='ready';
       }catch(e){j.status=signal.aborted?'cancelled':'error';j.error=signal.aborted?'导入已取消。':/ENOSPC/.test(e.message)?'资料库所在磁盘空间不足。请释放空间，或选择已解压的游戏文件夹。':String(e.message).slice(0,350);}
@@ -136,6 +136,7 @@ export class PackImports{
     return pairProfile(this.store,profile);
   }
   installed(pack,id,p){
+    this.store.set('setupFocus',{pack,instance:id,profile:p.id});
     if(!this.profiles.some(f=>f.id===p.id)){this.profiles.push(p);this.store.set('gameProfiles',this.profiles.map(publicProfile));}
     this.store.set('pack-binding:'+p.id,pack);
   }

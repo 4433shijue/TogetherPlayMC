@@ -54,6 +54,7 @@
 !/scripts/package-release.mjs
 !/scripts/qa-package.mjs
 !/scripts/qa-desktop-connect.mjs
+!/scripts/qa-workflows.mjs
 !/scripts/qa-v016-ui.mjs
 !/scripts/qa-cobble-game.mjs
 !/scripts/qa-pack-drop.mjs

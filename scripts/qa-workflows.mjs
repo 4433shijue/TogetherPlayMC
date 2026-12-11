@@ -1,0 +1,36 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {zipSync,strToU8} from 'fflate';
+import {createApp} from '../src/server.mjs';
+const {chromium}=await import(pathToFileURL(process.env.TOGETHER_PLAYWRIGHT).href);
+const dir=await fs.mkdtemp(path.resolve('work/setup-check-')),data=path.join(dir,'data'),game=path.join(dir,'launcher','ABC');
+const files={'version.json':strToU8(JSON.stringify({inheritsFrom:'1.20.1',libraries:[{name:'net.minecraftforge:forge:1.20.1-47.4.22'}]})),'mods/example.jar':zipSync({'assets/demo/lang/zh_cn.json':strToU8('{}')})};
+const file=path.join(dir,'ABC.zip');await fs.writeFile(file,zipSync(files));
+const start=()=>createApp({directory:data,port:0,companionProfiles:undefined});
+let app=await createApp({directory:data,port:0,companionProfiles:[]});app.store.set('gameProfiles',[]);
+const browser=await chromium.launch({channel:'msedge',headless:true});
+try{
+ const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);
+ const go=async id=>{const target=page.locator('[data-page="'+id+'"]');if(!await target.isVisible())await page.locator('details.nav-group').filter({has:target}).locator('summary').click();await target.click();};
+ await page.goto(app.url);await go('connect');await page.locator('#pack-file').setInputFiles(file);
+ await page.locator('#pack-status').filter({hasText:'资料已保存'}).waitFor();await page.goto('about:blank');await app.close();
+ await fs.mkdir(path.join(game,'mods'),{recursive:true});for(const [f,v] of Object.entries(files))await fs.writeFile(path.join(game,f),v);
+ app=await start();await page.goto(app.url);await page.getByRole('button',{name:'我装好了，重新匹配'}).click();
+ await page.getByPlaceholder('实例文件夹完整路径').fill(game);await page.getByRole('button',{name:'核对这个目录'}).click();
+ const select=page.getByLabel('待配置实例');await select.waitFor();if(!await select.inputValue())await select.selectOption({index:1});
+ await page.getByRole('button',{name:'确认这个实例'}).click();await page.getByRole('button',{name:'核对并安装伙伴'}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'安装伙伴',exact:true}).click();
+ const box=page.locator('.workflow');await box.getByText(/请用启动器打开/).waitFor();
+ const state=await fetch(app.url+'/api/state').then(r=>r.json()),p=state.companion.setup;
+ const post=(url,b)=>fetch(app.url+url,{method:'POST',headers:{'x-together-token':state.csrf},body:JSON.stringify(b)}).then(async r=>{const v=await r.json();assert.ok(r.ok,v.error);return v;});
+ const repeat=await post('/api/companion/pack-import',{action:'install',pack:p.pack.id,profileId:p.instance});assert.ok(repeat.unchanged);
+ await page.setViewportSize({width:390,height:844});assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));await box.screenshot({path:path.join(dir,'mobile.png')});
+ await page.setViewportSize({width:1280,height:800});await page.screenshot({path:path.join(dir,'home.png')});
+ await post('/api/storage/backup',{});await go('roles');await page.getByRole('button',{name:'归档这个伙伴'}).click();await page.getByText('已归档伙伴',{exact:true}).click();await page.getByRole('button',{name:'永久删除',exact:true}).click();
+ await page.getByPlaceholder('输入完整角色名').fill('小伴');await page.getByRole('button',{name:'确认永久删除'}).click();
+ await go('storage');await page.getByRole('textbox',{name:'备份中的伙伴名字'}).fill('小伴');await page.getByRole('button',{name:'查找伙伴'}).click();
+ await page.getByRole('button',{name:/小伴 · /}).click();await page.getByRole('button',{name:'恢复为副本'}).click();await page.getByText(/已找回 小伴/).waitFor();
+ assert.deepEqual(errors,[]);console.log('PASS: import, restart, match, install, no rewrite, archive, purge, restore; UI captures:',dir);
+}finally{await browser.close();await app.close();}

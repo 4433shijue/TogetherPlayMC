@@ -25,6 +25,7 @@ import {health,acquireService} from './service-lock.mjs';
 import {describeContext} from './request-context.mjs';
 import {memoryEvidence} from './memory.mjs';
 import {prepareDataDirectory} from './data-root.mjs';
+import {purgeRole,recoverRoleFiles,searchSnapshotRoles,snapshotRole} from './role-library.mjs';
 
 const publicDir=path.join(root,'web');
 const json=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));};
@@ -45,16 +46,17 @@ export async function createApp({directory,storage,port=38885,open=false,compani
     config=store.get('provider',{protocol:'openai',url:'',model:'',toolMode:'native',hourlyLimit:120});
     visionConfig=store.get('visionProvider',{enabled:false});
     for(const [setting,vision] of [['encryptedKey',false],['encryptedVisionKey',true]])if(store.get(setting))try{const secret=await protectSecret(store.get(setting),true);if(vision)visionKey=secret;else key=secret;}catch(e){store.event('error',{message:e.message});}
-    selectedRole=store.get('selectedRole',store.roles()[0].id);if(!store.role(selectedRole))selectedRole=store.roles()[0].id;
+    recoverRoleFiles(store);const first=store.roles().find(r=>!r.archived)?.id??null;
+    selectedRole=store.get('selectedRole',first);if(selectedRole&&(!store.role(selectedRole)||store.role(selectedRole).archived))selectedRole=first;
     session=new CompanionSession({store,provider,emit});mode=managedAvailable?store.get('playMode','companion'):'companion';
-    companion=await createCompanionAPI({store,provider,visionProvider,emit,role:()=>store.role(selectedRole),getMode:()=>mode,setMode:value=>{mode=value;enabled=false;store.set('playMode',value);},legacy:session,directory,profiles:companionProfiles,request:companionRequest});
+    companion=await createCompanionAPI({store,provider,visionProvider,emit,role:()=>{const r=store.role(selectedRole);if(!r||r.archived)throw Error('请先选择或创建伙伴。');return r;},getMode:()=>mode,setMode:value=>{mode=value;enabled=false;store.set('playMode',value);},legacy:session,directory,profiles:companionProfiles,request:companionRequest});
     cacheTest=new CacheTest({store,provider,emit,request:companionRequest,context:()=>({world:companion.chat.world,busy:Boolean(companion.chat.pending||store.context.pending.size)})});companion.chat.cacheTestBusy=()=>Boolean(cacheTest.current);
 
   }
   await loadRuntime();
   const notice=message=>emit(store.event('notice',{message}));
   const sync=()=>{
-    if(mode==='legacy'&&enabled&&bridgeState?.online){const role=store.role(selectedRole);if(session.status==='disconnected')return;session.join({...bridgeState,role});}
+    if(selectedRole&&mode==='legacy'&&enabled&&bridgeState?.online){const role=store.role(selectedRole);if(session.status==='disconnected')return;session.join({...bridgeState,role});}
   };
   async function prepareEnvironment(){if(preparing)throw new Error('环境正在准备，请稍等。');preparing=true;try{return await prepareCompanion(notice);}finally{preparing=false;}}
   async function writeBridge(){await fs.mkdir(path.join(managedGame,'config'),{recursive:true});await fs.writeFile(path.join(managedGame,'config/togetherbridge.json'),JSON.stringify({endpoint:`http://127.0.0.1:${server.address().port}`,token:bridgeToken}));}
@@ -80,6 +82,7 @@ export async function createApp({directory,storage,port=38885,open=false,compani
       }
       if(req.headers.origin&&![`http://${expected}`,`http://localhost:${server.address().port}`].includes(req.headers.origin))return json(res,403,{error:'来源不匹配。'});
       if(req.method!=='GET'&&req.headers['x-together-token']!==csrf)return json(res,403,{error:'页面会话已失效，请刷新页面。'});
+      if(route==='/api/health'&&req.method==='GET')return json(res,200,{app:'TogetherPlayMC',version:appVersion,ready:true});
       if(route.startsWith('/api/voice/')){
         const b=req.method==='GET'?{}:await body(req),voice=companion.voice;
         if(route==='/api/voice/config')return json(res,200,req.method==='POST'?await voice.save(b):{...voice.config(),...await voice.info()});
@@ -100,6 +103,12 @@ export async function createApp({directory,storage,port=38885,open=false,compani
       }
       if(route.startsWith('/api/storage/')&&req.method==='POST'){
         const b=await body(req);
+        if(route==='/api/storage/role-search')return json(res,200,await searchSnapshotRoles(directory,b.query));
+        if(route==='/api/storage/role-preview')return json(res,200,await snapshotRole(store,b));
+        if(route==='/api/storage/role-restore'){
+          if(activeRequests>1)throw Error('请等当前操作完成后重试。');maintenance=true;
+          try{return json(res,200,await snapshotRole(store,b,true));}finally{maintenance=false;}
+        }
         if(route==='/api/storage/list')return json(res,200,{directory,snapshotDirectory:snapshotRoot(directory),snapshots:await listSnapshots(directory)});
         if(route==='/api/storage/preview')return json(res,200,await previewSnapshot(directory,b.id));
         if(!['/api/storage/backup','/api/storage/restore'].includes(route))throw Error('未知的数据操作。');
@@ -118,7 +127,7 @@ export async function createApp({directory,storage,port=38885,open=false,compani
       if(route==='/api/shutdown'&&req.method==='POST'){json(res,200,{ok:true});setTimeout(()=>close(),100);return;}
       if(route.startsWith('/api/plus/')&&req.method==='POST')return json(res,200,await plusAction({store,companion,cacheTest,role:selectedRole,provider,port:server.address().port,storage},route.slice('/api/plus/'.length),await body(req)));
       if(await companion.web(req,res,url,body))return;
-      if(route==='/api/state')return json(res,200,{app:'TogetherPlayMC',version:appVersion,contextRecording:true,managedAvailable,mode,storage:{directory,source:storage.source,migration:storage.migration,integrity:storage.integrity??null,counts:storage.counts??{}},companion:companion.publicState(),profile:mode==='companion'?companionProfile:vanillaProfile,csrf,provider:publicProvider(),visionProvider:{...visionConfig,cachePolicy:visionConfig.cachePolicy??'auto',cacheSupport:cacheSupport(visionProvider()),hasKey:Boolean(visionKey)},roles:store.roles(),selectedRole,enabled,preparing,gameRunning:Boolean(gameProcess),session:mode==='companion'?companion.chat.state():session.state(),bridge:mode==='companion'?{worldName:companion.chat.observation?.worldName}:bridgeState,usage:store.usage(),events:store.events(80),conversation:store.conversation(selectedRole,(mode==='companion'?companion.chat.world:session.world)??null),capability:config.model?store.get(session.capabilityKey()):null});
+      if(route==='/api/state')return json(res,200,{app:'TogetherPlayMC',version:appVersion,contextRecording:true,managedAvailable,mode,storage:{directory,source:storage.source,migration:storage.migration,integrity:storage.integrity??null,counts:storage.counts??{}},companion:companion.publicState(),profile:mode==='companion'?companionProfile:vanillaProfile,csrf,provider:publicProvider(),visionProvider:{...visionConfig,cachePolicy:visionConfig.cachePolicy??'auto',cacheSupport:cacheSupport(visionProvider()),hasKey:Boolean(visionKey)},roles:store.roles().filter(r=>!r.archived),archivedRoles:store.roles().filter(r=>r.archived).map(({id,name})=>({id,name})),selectedRole,enabled,preparing,gameRunning:Boolean(gameProcess),session:mode==='companion'?companion.chat.state():session.state(),bridge:mode==='companion'?{worldName:companion.chat.observation?.worldName}:bridgeState,usage:store.usage(),events:store.events(80),conversation:store.conversation(selectedRole,(mode==='companion'?companion.chat.world:session.world)??null),capability:config.model?store.get(session.capabilityKey()):null});
       if(route==='/api/events'){res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','connection':'keep-alive'});res.write(': connected\n\n');clients.add(res);req.on('close',()=>clients.delete(res));return;}
       if(route==='/api/provider'&&req.method==='POST'){
         const b=await body(req);if(!protocols.includes(b.protocol)||!['native','json','chat'].includes(b.toolMode))throw new Error('接口设置无效。');endpoint(b,'models');if(typeof b.model!=='string'||b.model.length>200)throw new Error('模型 ID 无效。');const limit=Number(b.hourlyLimit);if(!Number.isInteger(limit)||limit<1||limit>1000)throw new Error('请求上限应为 1–1000。');
@@ -137,8 +146,17 @@ export async function createApp({directory,storage,port=38885,open=false,compani
         if(mode==='companion'){const r=await companion.chat.callModel({system:'请用自然中文简短打招呼。',messages:[{role:'user',content:'你好。'}],tools:[]},undefined,{kind:'probe',role:selectedRole});return json(res,200,{passed:null,text:r.content,message:'聊天接口可用。'});}
         const result=await store.context.run(provider(),{system:'调用 game_action，参数 action=observe。仅检查格式，不执行任何游戏动作。',messages:[{role:'user',content:'观察游戏。'}],tools:config.toolMode==='chat'?[]:[gameTool]},undefined,{kind:'probe',role:selectedRole,world:session.world??'',mode:'legacy'});const passed=config.toolMode==='chat'?null:result.calls.length===1&&result.calls[0].name==='game_action'&&result.calls[0].arguments?.action==='observe';store.set(session.capabilityKey(),{passed,checked:new Date().toISOString()});emit(store.event('usage',{...result.usage,kind:'probe',source:'provider',endpointHash:store.context.get(selectedRole,result.requestId).meta.endpointHash,requestId:result.requestId,model:config.model,protocol:config.protocol},selectedRole,session.world??''));return json(res,200,{passed,text:result.content,message:passed===true?'模型动作格式检查通过。':passed===null?'聊天接口可用。':'动作检查未通过，请切换工具模式或模型。'});
       }
+      if(['/api/roles/archive','/api/roles/unarchive','/api/roles/purge'].includes(route)&&req.method==='POST'){
+        const b=await body(req),r=store.role(b.id);if(!r)throw Error('角色不存在。');
+        if(companion.chat.client&&companion.chat.role?.id===r.id||session.active&&session.role?.id===r.id)throw Error('请先保存并退出这个伙伴所在的世界。');
+        if(activeRequests>1||cacheTest?.current||companion.chat.memoryEngine.job||store.context.pending.size||companion.chat.requests.size||companion.chat.summaryJobs.size)throw Error('请等当前伙伴操作结束后重试。');
+        if(route.endsWith('/purge'))purgeRole(store,r.id,b.name);
+        else{r.archived=route.endsWith('/archive');store.db.prepare('UPDATE roles SET json=? WHERE id=?').run(JSON.stringify(r),r.id);}
+        if(r.archived&&selectedRole===r.id){enabled=false;selectedRole=store.roles().find(x=>!x.archived)?.id??null;store.set('selectedRole',selectedRole);if(selectedRole)companion.chat.changeRole(store.role(selectedRole));else{companion.chat.detach();companion.chat.role=null;}}
+        return json(res,200,{ok:true});
+      }
       if(route==='/api/roles'&&req.method==='POST'){const role=store.saveRole(await body(req));if(session.role?.id===role.id){session.cancel();session.role=role;if(session.engine)session.engine.role=role;}if(selectedRole===role.id)companion.chat.changeRole(role);return json(res,200,role);}
-      if(route==='/api/roles/select'&&req.method==='POST'){const b=await body(req);if(!store.role(b.id))throw new Error('角色不存在。');selectedRole=b.id;store.set('selectedRole',selectedRole);session.leave();companion.chat.changeRole(store.role(selectedRole));sync();return json(res,200,{ok:true});}
+      if(route==='/api/roles/select'&&req.method==='POST'){const b=await body(req);if(!store.role(b.id)||store.role(b.id).archived)throw new Error('请先恢复归档伙伴。');selectedRole=b.id;store.set('selectedRole',selectedRole);session.leave();companion.chat.changeRole(store.role(selectedRole));sync();return json(res,200,{ok:true});}
       if(route==='/api/roles/import'&&req.method==='POST'){const b=await body(req);const result=importCard(Buffer.from(b.data??'','base64'));return json(res,200,{role:store.saveRole(result.role),warnings:result.warnings});}
       if(route==='/api/roles/export'){const role=store.role(url.searchParams.get('id')??selectedRole);if(!role)throw new Error('角色不存在。');res.setHeader('Content-Disposition','attachment; filename="together-role.json"');return json(res,200,exportCard(role));}
       if(route==='/api/skin'&&req.method==='POST'){
@@ -188,6 +206,7 @@ export async function createApp({directory,storage,port=38885,open=false,compani
       if(route==='/api/practice/retry'&&req.method==='POST'){if(!session.world?.startsWith('practice:'))throw new Error('请先进入独立练习场。');session.stop();session.startPractice();return json(res,200,{ok:true});}
       const staticFiles={'/':'index.html','/app.js':'app.js','/memory-engine.js':'memory-engine.js','/cache-ui.js':'cache-ui.js','/personality.js':'personality.js','/journey.js':'journey.js','/plus.js':'plus.js','/storage.js':'storage.js','/voice.js':'voice.js','/help.html':'help.html','/context.js':'context.js','/orb-style.js':'orb-style.js','/orb-shape.js':'orb-shape.js','/orb-forms.json':'orb-forms.json','/orb-face.js':'orb-face.js','/orb-faces.json':'orb-faces.json','/orb-meshes.json':'orb-meshes.json','/orb-render.js':'orb-render.js','/style.css':'style.css'};
       staticFiles['/pack-import.js']='pack-import.js';
+      staticFiles['/workflows.js']='workflows.js';
       if(req.method==='GET'&&/^\/help\/(desktop|connect|scan)\.png$/.test(route)){const bytes=await fs.readFile(path.join(publicDir,route.slice(1)));res.writeHead(200,{'content-type':'image/png'});return res.end(bytes);}
       if(req.method==='GET'&&staticFiles[route]){const bytes=await fs.readFile(path.join(publicDir,staticFiles[route]));res.writeHead(200,{'content-type':route.endsWith('.json')?'application/json; charset=utf-8':route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','cache-control':'no-cache'});return res.end(bytes);}
       return json(res,404,{error:'未找到该页面或操作。'});
@@ -202,7 +221,9 @@ export async function createApp({directory,storage,port=38885,open=false,compani
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try {
+    const begin=performance.now();
     const storage=await prepareDataDirectory({root});
+    const dataMs=Math.round(performance.now()-begin);
     const localSettings=await fs.readFile(path.join(storage.directory,'connection.json'),'utf8').then(JSON.parse).catch(()=>({}));
     const port=Number(process.env.TOGETHER_PORT??localSettings.port??38885),url=`http://127.0.0.1:${port}`,directory=storage.directory;
     const existing=await health(port);
@@ -210,7 +231,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     else {
       let release;
       try{release=await acquireService(directory,port);}catch(e){console.error(e.message);process.exit(1);}
-      createApp({port,directory,storage,open:process.argv.includes('--open')}).then(app=>{app.server.once('close',()=>release());console.log(`TogetherPlayMC 控制台：${app.url}`);for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close().then(()=>process.exit()));}).catch(async e=>{
+      createApp({port,directory,storage,open:process.argv.includes('--open')}).then(app=>{console.log(JSON.stringify({event:'startup',dataMs,listenMs:Math.round(performance.now()-begin)-dataMs}));app.server.once('close',()=>release());console.log(`TogetherPlayMC 控制台：${app.url}`);for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>app.close().then(()=>process.exit()));}).catch(async e=>{
         await release();
         if(e.code==='EADDRINUSE'){try{const existing=await fetch(url+'/api/state',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());if(existing.app==='TogetherPlayMC'){console.log(`控制台已经启动：${url}`);if(process.argv.includes('--open'))spawn('explorer.exe',[url],{windowsHide:true,stdio:'ignore'}).unref();return;}}catch{}}
         console.error(e.code==='EADDRINUSE'?'端口被其他程序占用，请设置 TOGETHER_PORT 后重新启动。':e.message);process.exitCode=1;

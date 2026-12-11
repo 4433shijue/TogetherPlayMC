@@ -1,5 +1,5 @@
 import {gameTargets,companionJar} from '../src/game-versions.mjs';
-import {appVersion} from '../src/version.mjs';
+import {appVersion,companionBuildVersion} from '../src/version.mjs';
 const docTag='v'+appVersion.split('.').slice(0,2).join('');
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -41,7 +41,7 @@ assert.match(await fs.readFile(path.join(stage,'src/plain-text.mjs'),'utf8'),/pl
 const catalogue=JSON.parse(await fs.readFile(path.join(stage,'web/orb-forms.json'),'utf8'));
 assert.equal(catalogue.forms.length,7);assert.equal(catalogue.dogBreeds.length,8);assert.equal(catalogue.catCoats.length,5);
 assert.equal(catalogue.personalityModes.length,3);assert.equal(catalogue.personalityPresets.length,7);
-for(const target of gameTargets){const zip=unzipSync(await fs.readFile(path.join(stage,'artifacts/mods',companionJar(target))));assert.deepEqual(JSON.parse(strFromU8(zip['assets/together_companion/orb-forms.json'])),catalogue);assert.deepEqual(JSON.parse(strFromU8(zip['assets/together_companion/orb-meshes.json'])),JSON.parse(await fs.readFile(path.join(stage,'web/orb-meshes.json'),'utf8')));assert.equal(JSON.parse(strFromU8(zip['together-build.json'])).version,appVersion);for(const name of ['CompanionBuild','OrbShape','OrbEarSpring','OrbBody','OrbPreview','AppearanceScreen'])assert.ok(zip[`togetherplay/companion/${name}.class`]);}
+for(const target of gameTargets){const zip=unzipSync(await fs.readFile(path.join(stage,'artifacts/mods',companionJar(target))));assert.deepEqual(JSON.parse(strFromU8(zip['assets/together_companion/orb-forms.json'])),catalogue);assert.deepEqual(JSON.parse(strFromU8(zip['assets/together_companion/orb-meshes.json'])),JSON.parse(await fs.readFile(path.join(stage,'web/orb-meshes.json'),'utf8')));assert.equal(JSON.parse(strFromU8(zip['together-build.json'])).version,companionBuildVersion);for(const name of ['CompanionBuild','OrbShape','OrbEarSpring','OrbBody','OrbPreview','AppearanceScreen'])assert.ok(zip[`togetherplay/companion/${name}.class`]);}
 const {createApp}=await import(pathToFileURL(path.join(stage,'src/server.mjs')));
 const directory=path.join(root,'work/'+docTag+'-packaged-smoke'),app=await createApp({directory,port:0,companionProfiles:[],companionRequest:async()=>{throw Error('No model calls during appearance QA');}});
 try{

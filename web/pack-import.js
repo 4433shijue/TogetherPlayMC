@@ -87,7 +87,7 @@ panel.innerHTML='<h3>本地整合包资料库</h3><div class="buttons"><label cl
  $('pack-file').onchange=run(async()=>{const f=$('pack-file').files[0];$('pack-file').value='';await file(f);});
  panel.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';};
  panel.ondrop=run(async e=>{if(!busy())await file(e.dataTransfer.files[0]);});
- $('pack-select').onchange=()=>{selected=$('pack-select').value;detail(packs.find(p=>p.id===selected));};
+ $('pack-select').onchange=run(async()=>{selected=$('pack-select').value;await call('focus',{pack:selected});detail(packs.find(p=>p.id===selected));});
  $('pack-folder').onclick=run(async()=>{if(window.togetherDesktop){const folder=await window.togetherDesktop.chooseFolder();if(folder){await call('start',{folder});await load();}}else{$('pack-path-form').hidden=false;$('pack-path').focus();}});
  $('pack-path-form').onsubmit=run(async()=>{await call('start',{folder:$('pack-path').value.trim()});$('pack-path-form').hidden=true;await load();});
  $('pack-cancel').onclick=run(async()=>{if(job)await call('cancel',{id:job.id});upload?.abort();await load();});
