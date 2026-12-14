@@ -7,7 +7,7 @@ import {orbCatalogue as catalogue} from '../src/orb-forms.mjs';
 import {dogBreeds,catCoats} from '../src/orb-animals.mjs';
 import {orbFaces} from '../src/orb-faces.mjs';
 import {buildOrbMeshes} from '../src/orb-geometry.mjs';
-import {fitParts,surfaceHeight,modelTriangles,featureInk,partPose} from '../src/orb-render.mjs';
+import {fitParts,surfaceHeight,modelTriangles,featureInk,edgeInk,partPose} from '../src/orb-render.mjs';
 import {validateAppearance} from '../src/appearance.mjs';
 import {Store} from '../src/store.mjs';
 import {exportCard,importCard} from '../src/cards.mjs';
@@ -24,7 +24,7 @@ test('eight breeds and five coats fit the original envelope and vertex budget wi
 });
 test('all animal expressions lie on the muzzle surface; masks are valid and move with their mesh',()=>{
  for(const a of animals){const fitted=fitParts(catalogue,meshes,a),body=meshes[fitted.form.parts[0].mesh];
-  assert.ok(surfaceHeight(body,0,-.20)>1,'sculpted muzzle projects forward');
+  assert.ok(Math.abs(surfaceHeight(body,0,-.20)-surfaceHeight(body,0,0))<.08,'no separate raised muzzle');
   for(const face of orbFaces)for(const p of face.variants[a.form].parts){const points=p.type==='ellipse'?[[p.x-p.rx,p.y-p.ry],[p.x+p.rx,p.y+p.ry]]:p.points;for(const [x,y] of points)assert.ok(surfaceHeight(body,x*.01*fitted.form.face[3],-.015+y*.01*fitted.form.face[3])>.2);}
  }
  for(const mesh of Object.values(meshes))for(const weights of Object.values(mesh.masks||{})){assert.equal(weights.length,mesh.vertices.length/2);for(let i=0;i<weights.length;i+=3)assert.ok(weights.slice(i,i+3).every(v=>v>=0&&v<=1)&&weights[i]+weights[i+1]+weights[i+2]<=1.00001);}
@@ -39,8 +39,8 @@ test('hanging dog ears expose their lower silhouette instead of disappearing ins
  }
 });
 test('local contrast differs between a dark eye patch and pale fur, and custom ink remains exact',()=>{
- const cow={form:'kitten',coatPattern:'cow',...catCoats.find(c=>c.id==='cow').palette};assert.notEqual(featureInk(catalogue,meshes,cow,-31,19),featureInk(catalogue,meshes,cow,31,19));
- const black={form:'kitten',...catCoats.find(c=>c.id==='black').palette};assert.equal(featureInk(catalogue,meshes,black,31,19,.12),'#E8F3DA');
+ const cow={form:'kitten',coatPattern:'cow',...catCoats.find(c=>c.id==='cow').palette};assert.notEqual(edgeInk(catalogue,meshes,cow,-31,19),edgeInk(catalogue,meshes,cow,31,19));
+ const black={form:'kitten',...catCoats.find(c=>c.id==='black').palette};assert.equal(featureInk(catalogue,meshes,black,31,19,.12),'#2A2025');assert.equal(edgeInk(catalogue,meshes,black,31,19,.12),'#F2CC98');
  for(const a of animals)assert.equal(featureInk(catalogue,meshes,{...a,eyeColor:'#123ABC',autoEyeColor:false},31,19,.12),'#123ABC');
 });
 test('cat ears have broad attached roots, tapered tips and inset inner surfaces without clipping',()=>{

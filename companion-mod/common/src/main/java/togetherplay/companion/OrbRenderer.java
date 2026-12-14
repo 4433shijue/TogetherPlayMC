@@ -18,9 +18,10 @@ public final class OrbRenderer {
         OrbMotion.Point p=c.orb.interpolate(partial);if(p==null)return;
         Vec3 eye=camera.getPosition();if(eye.distanceTo(new Vec3(p.x(),p.y(),p.z()))<.7)return;
         long now=System.currentTimeMillis();String state=c.config.face?c.expression.state(now,c.connection.thinking):"calm";
-        double bob=OrbExpression.bob(state,now,c.config.reducedMotion),radius=radius(c.config);
+        double bob=OrbExpression.bob(state,now,c.config.reducedMotion)+.3*OrbFace.sample(state,c.expression.age(now),c.config.reducedMotion)[7],radius=radius(c.config);
         if(!c.mc.level.noCollision(new net.minecraft.world.phys.AABB(p.x()-radius,p.y()+bob-radius,p.z()-radius,p.x()+radius,p.y()+bob+radius,p.z()+radius)))bob=0;
         OrbBody.Frame frame=c.body.frame(partial);Quaternionf rotation=new Quaternionf().rotateY((float)frame.yaw()).rotateX((float)frame.lean()).rotateZ((float)frame.roll());
+        if(!c.config.reducedMotion&&c.config.face)rotation.rotateY(OrbFace.get(state).turn()).rotateX(OrbFace.get(state).pitch());
         Quaternionf inverse=new Quaternionf(rotation).conjugate();Vec3 view=eye.subtract(p.x(),p.y()+bob,p.z()).normalize();
         Vector3f localView=inverse.transform(new Vector3f((float)view.x,(float)view.y,(float)view.z)),sun=inverse.transform(new Vector3f(-.36f,.73f,.58f).normalize());
         double ambient=Math.max(.08,Math.min(1,c.mc.level.getMaxLocalRawBrightness(BlockPos.containing(p.x(),p.y(),p.z()))/15.0));

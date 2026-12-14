@@ -20,9 +20,9 @@ function paint(v,now){
 }
 function animate(now){scheduled=false;if(now-last>=1000/20){last=now;for(const [host,v] of views){if(!host.isConnected){views.delete(host);continue;}if(v.animate&&host.getClientRects().length)paint(v,Date.now());}}
  if(views.size){scheduled=true;requestAnimationFrame(animate);}}
-export function showFace(host,state='calm',appearance={},animateFace=true){
- const signature=JSON.stringify([state,appearance]);let v=views.get(host);if(v?.signature===signature&&v.animate===animateFace)return;
- if(!v){v={host};views.set(host,v);}if(v.state!==state)v.started=Date.now();Object.assign(v,{signature,state,appearance,animate:animateFace});host.style.background='transparent';host.classList.add('vector-orb');build(v);
+export function showFace(host,state='calm',appearance={},animateFace=true,restart=false){
+ const signature=JSON.stringify([state,appearance]);let v=views.get(host);if(!restart&&v?.signature===signature&&v.animate===animateFace)return;
+ if(!v){v={host};views.set(host,v);}if(restart||v.state!==state)v.started=Date.now();Object.assign(v,{signature,state,appearance,animate:animateFace});host.style.background='transparent';host.classList.add('vector-orb');build(v);
  if(!scheduled){scheduled=true;requestAnimationFrame(animate);}
 }
 new ResizeObserver(()=>{for(const v of views.values())if(!v.animate)paint(v,Date.now());}).observe(document.documentElement);

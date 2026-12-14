@@ -86,7 +86,7 @@ public final class CompanionClient {
             String text=CompanionConfig.get(data,"text","");history.add(new Line(type.equals("owner_chat")?"你":connection.name,text,data.has("sources")?data.getAsJsonArray("sources"):new JsonArray()));
             while(history.size()>160)history.remove(0);
             if(type.equals("reply")){bubble=text.length()>70?text.substring(0,70)+"…":text;bubbleUntil=System.currentTimeMillis()+12000;expression.trigger("responding",System.currentTimeMillis());voice.speak(text);}
-            if(type.equals("owner_chat")){expression.ownerChat(text,connection.name,System.currentTimeMillis());body.attend(System.currentTimeMillis(),config.form.equals("kitten")?350:0);}
+            if(type.equals("owner_chat")){lastActivity=System.currentTimeMillis();expression.ownerChat(text,connection.name,lastActivity,safeToPlay(lastActivity));body.attend(System.currentTimeMillis(),config.form.equals("kitten")?350:0);}
             if(mc.player!=null&&!text.isBlank())mc.gui.getChat().addMessage(type.equals("reply")?NativeChat.message(connection.name,text,config.chatNameColor,config.chatColor):NativeChat.message("你",text,"#AAAAAA","#FFFFFF"));
         }else if(type.equals("companion_cancel")){invalidateGift();voice.stop();connection.draft="";connection.progress="";}else if(type.equals("companion_progress")){connection.draft=CompanionConfig.get(data,"text","");connection.progress=CompanionConfig.get(data,"label","");}
         else if(type.equals("companion_settings")){settings(data.getAsJsonObject("role"));}
@@ -103,7 +103,7 @@ public final class CompanionClient {
     }
     public void tick(){
         tick++;if(mc.level==null||mc.player==null||mc.getSingleplayerServer()==null){if(!world.isEmpty()){invalidateGift();world="";connection.world("");orb.reset();body.reset();expression.reset();exporter=null;history.clear();nativeChat.reset();callbacks.clear();captureAt=0;journeyState=new JsonObject();}return;}
-        String nextWorld=worldId();if(!world.equals(nextWorld)){world=nextWorld;orb.reset();body.reset();expression.reset();wasDead=wasSleeping=waitingForRecovery=false;sleepyNight=-1;history.clear();nativeChat.reset();callbacks.clear();progressObserver=new ProgressObserver();lastAdvancements=-1;recipeFingerprint=0;lastPosition=null;lastHealth=20;lastInventory="";lastDimension="";connection.world(world);exporter=null;}
+        String nextWorld=worldId();if(!world.equals(nextWorld)){world=nextWorld;orb.reset();body.reset();expression.reset();wasDead=wasSleeping=waitingForRecovery=false;sleepyNight=-1;lastHurtAt=0;history.clear();nativeChat.reset();callbacks.clear();progressObserver=new ProgressObserver();lastAdvancements=-1;recipeFingerprint=0;lastPosition=null;lastHealth=20;lastInventory="";lastDimension="";connection.world(world);exporter=null;}
         if(captureAt>0&&tick>=captureAt){captureAt=0;try{mc.setScreen(new PhotoScreen(this,GamePhoto.capture(mc),captureJournal));}catch(Exception e){history.add(new Line("提示","无法截取游戏画面："+e.getMessage(),new JsonArray()));openChat();}}
         if(tick%100==0)progressObserver.request(mc);
         Vec3 pos=mc.player.position();if(lastPosition==null||pos.distanceTo(lastPosition)>.01||Math.abs(mc.player.getYRot()-lastYaw)>.5){lastActivity=System.currentTimeMillis();lastPosition=pos;lastYaw=mc.player.getYRot();}
@@ -111,7 +111,7 @@ public final class CompanionClient {
         if(!mc.isPaused())orb.tick(new OrbMotion.Point(pos.x,pos.y,pos.z),mc.player.getYRot(),dim,.05,followDistance,(p,r)->{
             r=Math.max(r,OrbRenderer.radius(config));BlockPos block=BlockPos.containing(p.x(),p.y(),p.z());return mc.level.hasChunkAt(block)&&mc.level.noCollision(new AABB(p.x()-r,p.y()-r,p.z()-r,p.x()+r,p.y()+r,p.z()+r));
         });
-        if(!mc.isPaused())body.tick(orb.interpolate(1),new OrbMotion.Point(pos.x,pos.y+mc.player.getEyeHeight(),pos.z),config.reducedMotion,expression.state(System.currentTimeMillis(),connection.thinking),System.currentTimeMillis());
+        if(!mc.isPaused())body.tick(orb.interpolate(1),new OrbMotion.Point(pos.x,pos.y+mc.player.getEyeHeight(),pos.z),config.reducedMotion,config.face?expression.state(System.currentTimeMillis(),connection.thinking):"calm",System.currentTimeMillis());
         if(connection.thinking&&mc.screen==null&&voice.status.isEmpty()){String preview=connection.draft.isEmpty()?connection.progress:"回复草稿："+connection.draft;mc.gui.setOverlayMessage(net.minecraft.network.chat.Component.literal(mc.font.plainSubstrByWidth(preview,mc.getWindow().getGuiScaledWidth()-50)),false);}
         boolean hurt=mc.player.getHealth()<lastHealth;
         long now=System.currentTimeMillis();boolean dead=!mc.player.isAlive(),sleeping=mc.player.isSleeping();
@@ -120,6 +120,7 @@ public final class CompanionClient {
         if(!lastDimension.isEmpty()&&!lastDimension.equals(dim))expression.trigger("surprised",now);
         long night=mc.level.getDayTime()/24000;boolean tired=mc.level.getDayTime()%24000>=13000&&now-lastActivity>90000;
         if(!dead&&(sleeping&&!wasSleeping||tired&&sleepyNight!=night)){expression.trigger("sleepy",now);sleepyNight=night;}
+        expression.idle(now,safeToPlay(now),!tired&&!connection.thinking&&mc.screen==null&&!mc.isPaused()&&now-lastActivity>=45000);
         wasDead=dead;wasSleeping=sleeping;
         if(System.currentTimeMillis()-lastSnapshot>=2000||hurt||!dim.equals(lastDimension)){
             connection.observe(observation(dim,hurt));lastSnapshot=System.currentTimeMillis();lastHealth=mc.player.getHealth();lastDimension=dim;
@@ -140,6 +141,11 @@ public final class CompanionClient {
         Path save=mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(save.toString().getBytes(StandardCharsets.UTF_8))).substring(0,32);
     }catch(Exception e){return "unknown-world";}}
+    private boolean safeToPlay(long now){
+        return mc.player!=null&&mc.player.isAlive()&&!mc.player.isSleeping()&&mc.player.getHealth()>Math.max(6,mc.player.getMaxHealth()*.35)
+            &&mc.player.hurtTime==0&&now-lastHurtAt>10000
+            &&(mc.player.getLastHurtByMob()==null||mc.player.tickCount-mc.player.getLastHurtByMobTimestamp()>=160);
+    }
     private JsonObject observation(String dimension,boolean hurt){
         JsonObject o=new JsonObject();o.addProperty("expression",config.face?expression.state(System.currentTimeMillis(),connection.thinking):"calm");o.addProperty("dimension",dimension);o.addProperty("worldName",mc.getSingleplayerServer().getWorldData().getLevelName());
         o.addProperty("biome",mc.level.getBiome(mc.player.blockPosition()).unwrapKey().map(k->k.location().toString()).orElse("unknown"));

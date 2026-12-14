@@ -61,9 +61,9 @@ export function materialColor(base,material,p,n,now,reduced,light,view,sun){
  if(['jelly','ceramic','glass','satin'].includes(material)){const half=sun.map((x,i)=>x+view[i]),length=Math.hypot(...half);const dot=length?clamp(n.reduce((v,x,i)=>v+x*half[i],0)/length,0,1):0;shine=Math.pow(dot,material==='jelly'?44:30)*(material==='jelly'?.37:material==='glass'?.20:.11)*(.4+.6*light);}
  return base.map(v=>clamp(v*shade+255*shine,0,255));
 }
-export function modelTriangles(catalogue,meshes,appearance,state,now,{angle=0,light=1,phase=now*.00026,motion=0,eventAge=now%6000,lag=motion*.5,tipLag=lag,turn=0}={}){
- const a={...fallback,...appearance},fitted=fitParts(catalogue,meshes,a),{form,parts}=fitted,d=deformation(form,a,state,now,motion),view=[-Math.sin(angle),0,Math.cos(angle)],sun=rotation(0,0,-angle)(-.36,.73,.58),camera=rotation(0,0,angle),triangles=[];
- for(const p of parts){const mesh=meshes[p.mesh],pose=partPose(p,state,now,a.reducedMotion,phase,lag,eventAge,mesh.ear,tipLag,turn),bend=earMotion(mesh.ear,state,now,a.reducedMotion,eventAge,lag,tipLag,turn).bend,rotate=rotation(pose.roll,pose.pitch,pose.yaw),body=p.mesh.startsWith('body-'),surface=p.surface||(p.material==='body'?form.material:p.material==='core'?'glow':form.material==='plush'?'plush':'matte'),base=rgb(hex(p.material==='core'?a.coreColor:p.material==='accessory'?a.accessoryColor:p.material==='body'?a.color:p.material==='innerEar'?a.innerEarColor:a.accentColor)),bottom=rgb(hex(a.color2)),vertices=[];
+export function modelTriangles(catalogue,meshes,appearance,state,now,{angle=0,light=1,phase=now*.00026,motion=0,eventAge=now%6000,lag=motion*.5,tipLag=lag,turn=0,earLift=0,bounce=0,nod=0}={}){
+ const a={...fallback,...appearance},fitted=fitParts(catalogue,meshes,a),{form,parts}=fitted,d=deformation(form,a,state,now,motion),view=[-Math.sin(angle),0,Math.cos(angle)],sun=rotation(0,0,-angle)(-.36,.73,.58),rotateView=rotation(0,nod,angle),camera=(x,y,z)=>rotateView(x,y+bounce,z),triangles=[];
+ for(const p of parts){const mesh=meshes[p.mesh],pose=partPose(p,state,now,a.reducedMotion,phase,lag,eventAge,mesh.ear,tipLag,turn),bend=earMotion(mesh.ear,state,now,a.reducedMotion,eventAge,lag,tipLag,turn).bend,rotate=rotation(pose.roll,pose.pitch+(p.motion?.startsWith("ear")&&(state!=="curious"||p.x<0)?earLift*Math.PI/180:0),pose.yaw),body=p.mesh.startsWith('body-'),surface=p.surface||(p.material==='body'?form.material:p.material==='core'?'glow':form.material==='plush'?'plush':'matte'),base=rgb(hex(p.material==='core'?a.coreColor:p.material==='accessory'?a.accessoryColor:p.material==='body'?a.color:p.material==='innerEar'?a.innerEarColor:a.accentColor)),bottom=rgb(hex(a.color2)),vertices=[];
   for(let i=0;i<mesh.vertices.length;i+=6){const v=mesh.ear?deformEarVertex(mesh.vertices.slice(i,i+6),mesh.ear.weights.slice(i/6*4,i/6*4+4),bend):mesh.vertices.slice(i,i+6);let point=rotate(v[0]*p.rx,v[1]*p.ry,v[2]*p.rz),normal=rotate(v[3]/p.rx,v[4]/p.ry,v[5]/p.rz);if(body){point=point.map((x,j)=>x*d[j]);normal=normal.map((x,j)=>x/d[j]);}point=point.map((x,j)=>x+[pose.x,pose.y,pose.z][j]*d[j]);const len=Math.hypot(...normal)||1;normal=normal.map(x=>x/len);
    const plain=p.material==='body'&&a.mode==='gradient'?color(bottom,base,(clamp(point[1],-1,1)+1)/2):base,tint=maskColor(plain,mesh.masks?.[patternKey(a)]?.slice(i/2,i/2+3),a);
    vertices.push({p:camera(...point),color:materialColor(tint,surface,point,normal,now,a.reducedMotion,light,view,sun),dot:normal.reduce((n,x,j)=>n+x*view[j],0)});
@@ -72,18 +72,53 @@ export function modelTriangles(catalogue,meshes,appearance,state,now,{angle=0,li
  }
  return {triangles,form,deformation:d,camera,appearance:a};
 }
-function facePolygons(face,now,reduced,eventAge=now%6000){
+export function sampleTrack(face,age,reduced=false){
+ const track=face?.track;
+ if(reduced||!track?.length)return [0,0,0,1,1,1,0,0];
+ if(face.id==='thinking'||face.id==='calm')age%=track.at(-1)[0];
+ let j=1;
+ while(j<track.length&&age>track[j][0])j++;
+ if(j===track.length)return track.at(-1);
+ const a=track[j-1],b=track[j],u=clamp((age-a[0])/(b[0]-a[0]),0,1);
+ return a.map((v,k)=>v+(b[k]-v)*u*u*(3-2*u));
+}
+function facePolygons(face,now,reduced,track,eventAge=now%6000){
+ const [,gx,gy,eye,blush,lip]=track;
  const phase=now%5700,blink=!reduced&&face.slowBlink&&eventAge>450&&eventAge<1500?Math.max(.10,Math.abs(eventAge-975)/525):!reduced&&face.blink&&phase<180?Math.max(.12,Math.abs(phase-90)/90):1,mouth=face.id==='responding'&&!reduced?.78+.22*Math.sin(now*.012):1,result=[];
  const angle=face.tilt*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
- for(const part of face.parts){const put=points=>result.push({points:points.map(([px,py])=>{let x=px,y=py;if(part.group==='eyes')y=19+(y-19)*blink;if(part.group==='mouth')y=-19+(y+19)*mouth;return [x*cos-y*sin,x*sin+y*cos];}),color:part.color,alpha:part.opacity,anchor:(()=>{let [x,y]=part.anchor||[part.x??part.points[0][0],part.y??part.points[0][1]];if(part.group==='eyes')y=19+(y-19)*blink;if(part.group==='mouth')y=-19+(y+19)*mouth;return [x*cos-y*sin,x*sin+y*cos];})()});
+ for(const part of face.parts){
+  const transform=([px,py])=>{
+   let x=px,y=py;
+   if(part.angle){
+    const c=Math.cos(part.angle),s=Math.sin(part.angle);
+    x=part.x+(px-part.x)*c-(py-part.y)*s;
+    y=part.y+(px-part.x)*s+(py-part.y)*c;
+   }
+   if(part.group==='eyes'){x+=gx;y=13+(y-13)*blink*eye+gy;}
+   if(part.group==='mouth')y=-19+(y+19)*mouth*lip;
+   return [x*cos-y*sin,x*sin+y*cos];
+  };
+  const anchor=transform(part.anchor),alpha=part.opacity*(part.group==='blush'?blush:1);
+  const put=points=>result.push({points:points.map(transform),color:part.color,alpha,anchor});
   const ellipse=(x,y,rx,ry)=>{for(let i=0;i<14;i++){const a=i*Math.PI/7,b=(i+1)*Math.PI/7;put([[x,y],[x+Math.cos(a)*rx,y+Math.sin(a)*ry],[x+Math.cos(b)*rx,y+Math.sin(b)*ry]]);}};
   if(part.type==='ellipse')ellipse(part.x,part.y,part.rx,part.ry);else{for(let i=1;i<part.points.length;i++){const [ax,ay]=part.points[i-1],[bx,by]=part.points[i],len=Math.hypot(bx-ax,by-ay);if(!len)continue;const dx=-(by-ay)*part.width/2/len,dy=(bx-ax)*part.width/2/len;put([[ax+dx,ay+dy],[bx+dx,by+dy],[bx-dx,by-dy]]);put([[ax+dx,ay+dy],[bx-dx,by-dy],[ax-dx,ay-dy]]);}for(const p of part.points)ellipse(...p,part.width/2,part.width/2);}
  }return result;
 }
 function scene(catalogue,meshes,face,appearance,now,options={}){
- const state=face?.id||'calm',model=modelTriangles(catalogue,meshes,appearance,state,now,options),{triangles,form,deformation:d,camera,appearance:a}=model,light=options.light??1;
+ const state=appearance.face===false?'calm':face?.id||'calm',track=sampleTrack(face,options.eventAge??now%6000,appearance.reducedMotion||appearance.face===false),
+ animate=face&&appearance.face!==false&&!appearance.reducedMotion,
+ model=modelTriangles(catalogue,meshes,appearance,state,now,{...options,nod:animate?face.pitch*Math.PI/180:0,angle:(options.angle||0)+(animate?face.turn:0),earLift:track[6],bounce:track[7]}),{triangles,form,deformation:d,camera,appearance:a}=model,light=options.light??1;
  if(a.face!==false&&face){const variant=face.variants?.[a.form]||face,body=meshes[form.parts.find(p=>p.mesh.startsWith('body-')).mesh];
-  for(const p of facePolygons({...face,...variant},now,a.reducedMotion,options.eventAge)){const local=featureInk(catalogue,meshes,a,p.anchor[0],p.anchor[1],light),tint=p.color==='ink'?local:p.color==='outline'?(local==='#E8F3DA'?'#203F36':'#E8F3DA'):p.color==='nose'?a.noseColor:p.color,offset=p.color==='outline'?.023:tint==='#FFF5DD'?.032:.029;triangles.push({points:p.points.map(([x,y])=>{const px=form.face[0]+x*.01*form.face[3],py=form.face[1]+y*.01*form.face[3];return camera(px*d[0],py*d[1],(surfaceHeight(body,px,py)+offset)*d[2]);}),color:rgb(hex(tint)),alpha:p.alpha,face:true});}
+  const ink=featureInk(catalogue,meshes,a),edges=new Map();
+  for(const p of facePolygons({...face,...variant},now,a.reducedMotion,track,options.eventAge)){
+   let tint=p.color==='ink'?ink:p.color==='nose'?a.noseColor:p.color;
+   if(tint==='outline'){
+    if(!edges.has(p.anchor))edges.set(p.anchor,edgeInk(catalogue,meshes,a,...p.anchor,light));
+    tint=edges.get(p.anchor);
+    if(!tint)continue;
+   }
+   const offset=p.color==='outline'?.012:tint==='#FFF5DD'?.019:.016;
+   triangles.push({points:p.points.map(([x,y])=>{const px=form.face[0]+x*.01*form.face[3],py=form.face[1]+y*.01*form.face[3];return camera(px*d[0],py*d[1],(surfaceHeight(body,px,py)+offset)*d[2]);}),color:rgb(hex(tint)),alpha:p.alpha,face:true});}
  }
  triangles.sort((a,b)=>a.points.reduce((n,v)=>n+v[2],0)-b.points.reduce((n,v)=>n+v[2],0));return {triangles,form};
 }
@@ -129,6 +164,10 @@ function createWebGLRenderer(canvas){
 export function resolveForm(catalogue,a){const base=catalogue.forms.find(f=>f.id===a.form)||catalogue.forms[0];return a.form==='puppy'?{...base,...catalogue.animals[a.dogBreed||'golden'],id:'puppy'}:base;}
 export const patternKey=a=>a.form==='puppy'?(a.dogBreed||'golden'):a.form==='kitten'?'cat-'+(a.coatPattern||'solid'):'';
 function maskColor(base,weights,a){if(!weights)return base;let out=base.map(x=>x*(1-weights.reduce((n,v)=>n+v,0)));for(let k=0;k<3;k++){const c=rgb(hex(a[['muzzleColor','markingColor','markingColor2'][k]]));out=out.map((v,i)=>v+c[i]*weights[k]);}return out;}
-export function featureInk(catalogue,meshes,appearance,x,y,light=1){const a={...fallback,...appearance};if(!a.autoEyeColor)return a.eyeColor;const f=resolveForm(catalogue,a),px=f.face[0]+x*.01*f.face[3],py=f.face[1]+y*.01*f.face[3],front=meshes[f.parts.find(p=>p.mesh.startsWith('body-')).mesh].front,mask=front.masks?.[patternKey(a)],base=a.mode==='gradient'?color(rgb(hex(a.color2)),rgb(hex(a.color)),(clamp(py,-1,1)+1)/2):rgb(hex(a.color));
+export function featureInk(catalogue,meshes,a){return a.autoEyeColor===false?a.eyeColor:'#2A2025';}
+export function edgeInk(catalogue,meshes,appearance,x,y,light=1){
+ const a={...fallback,...appearance};const f=resolveForm(catalogue,a),px=f.face[0]+x*.01*f.face[3],py=f.face[1]+y*.01*f.face[3],front=meshes[f.parts.find(p=>p.mesh.startsWith('body-')).mesh].front,mask=front.masks?.[patternKey(a)],base=a.mode==='gradient'?color(rgb(hex(a.color2)),rgb(hex(a.color)),(clamp(py,-1,1)+1)/2):rgb(hex(a.color));
  let weights;if(mask){const gx=clamp((px-front.min)/front.step,0,front.size-1.00001),gy=clamp((py-front.min)/front.step,0,front.size-1.00001),ix=Math.floor(gx),iy=Math.floor(gy),tx=gx-ix,ty=gy-iy;weights=[0,1,2].map(k=>(mask[(iy*front.size+ix)*3+k]*(1-tx)+mask[(iy*front.size+ix+1)*3+k]*tx)*(1-ty)+(mask[((iy+1)*front.size+ix)*3+k]*(1-tx)+mask[((iy+1)*front.size+ix+1)*3+k]*tx)*ty);}
- const c=maskColor(base,weights,a),luma=(c[0]*.2126+c[1]*.7152+c[2]*.0722)*(.38+.62*light)*.86/255;return luma<.48?'#E8F3DA':'#203F36';}
+ const c=maskColor(base,weights,a),luma=(c[0]*.2126+c[1]*.7152+c[2]*.0722)*(.38+.62*light)*.86/255;
+ const [r,g,b]=rgb(hex(featureInk(catalogue,meshes,a))),ink=(r*.2126+g*.7152+b*.0722)/255;
+ return Math.abs(ink-luma)>.32?null:(ink+luma<1?'#F2CC98':'#302134');}

@@ -34,8 +34,8 @@ test('ear lag follows input and settles, resets on reduced motion and stays boun
 test('all dog ears and accessories stay inside the envelope throughout extreme ear motions',()=>{
  for(const dogBreed of Object.keys(dogEarProfiles))for(const accessory of ['none','hat','scarf','flower'])for(const age of [0,180,700,1100,1600]){const m=modelTriangles(orbCatalogue,meshes,{form:'puppy',dogBreed,accessory},'wink',12000,{eventAge:age,motion:.1,lag:.18,tipLag:.18,turn:.09});for(const tri of m.triangles)for(const p of tri.points)assert.ok(Math.hypot(...p)*.3<.62,dogBreed+' animated envelope');}
 });
-test('0.11.2 cat meshes and fittings remain byte-identical',async()=>{
- const expected=JSON.parse(await fs.readFile(new URL('./fixtures/cat-v0112-hashes.json',import.meta.url),'utf8'));
+test('0.17 cat meshes and fittings remain byte-identical',async()=>{
+ const expected=JSON.parse(await fs.readFile(new URL('./fixtures/cat-v017-hashes.json',import.meta.url),'utf8'));
  for(const [key,value]of Object.entries(expected.meshes))assert.equal(createHash('sha256').update(JSON.stringify(meshes[key])).digest('hex'),value,key);
  assert.deepEqual(orbCatalogue.forms.find(f=>f.id==='kitten'),expected.form);
 });

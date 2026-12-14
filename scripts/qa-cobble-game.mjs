@@ -24,7 +24,7 @@ const model=async(_c,input)=>{
 };model.contextSource='fixture';
 const app=await createApp({port:0,directory:dir,companionProfiles:[profile],companionRequest:model});
 try{
-const build=path.resolve('companion-mod/fabric1211/build/libs'),name='together-companion-fabric-1.21.1-0.6.0';
+const build=path.resolve('companion-mod/fabric1211/build/libs'),name='together-companion-fabric-1.21.1-0.17.0';
 await installProfile(app.companion.profiles[0],{directory:dir,endpoint:app.url,dist:build});await fs.copyFile(path.join(build,name+'-live-test.jar'),path.join(game,'mods/together-live-probe.jar'));
 await fs.writeFile(path.join(game,'options.txt'),'lang:zh_cn\nfullscreen:false\npauseOnLostFocus:false\nrenderDistance:5\nsimulationDistance:5\nmaxFps:45\nsoundCategory_master:0.0\n');
 const world=await createPracticeWorld(game),classpath=[],native=path.join(dir,'natives');await fs.mkdir(native);

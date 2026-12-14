@@ -22,17 +22,17 @@ function surface(fn,rows=20,columns=32,{front=false}={}){
 function spherePoint(u,v){const a=u*Math.PI,b=v*Math.PI*2;return [Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)];}
 function bodyPoint(id,u,v){
  const [sx,sy,sz]=spherePoint(u,v),a=u*Math.PI;
- if(id==='orb')return [sx,sy,sz];
+ if(id==='orb')return [sx*.985,sy*.975,sz*.97];
  if(id==='puppy'){
   const width=1.01-.085*sy,x=sx*width,y=sy*.94-.025;
   const cheek=.045*(Math.exp(-(((x-.43)/.25)**2)-(((y+.13)/.25)**2))+Math.exp(-(((x+.43)/.25)**2)-(((y+.13)/.25)**2)));
   return [x,y,sz*.94+(sz>0?cheek*Math.pow(Math.max(0,sz),.35):0)];
  }
- if(id==='jelly'){const radius=Math.pow(Math.sin(a),.78)*(1.04-.11*sy),angle=v*Math.PI*2;return [radius*Math.cos(angle),sy*.80-.10+.018*Math.cos(angle*3)*Math.pow(Math.sin(a),3)*Math.max(0,-sy),radius*.91*Math.sin(angle)];}
+ if(id==='jelly'){const radius=Math.pow(Math.sin(a),.78)*(1.015-.17*sy),angle=v*Math.PI*2;return [radius*Math.cos(angle),sy*.786+.018*Math.cos(angle*3)*Math.pow(Math.sin(a),3)*Math.max(0,-sy),radius*.91*Math.sin(angle)];}
  if(id==='lantern')return [sx*(.96-.17*sy),sy*1.02+.045,sz*(.93-.16*sy)];
  if(id==='planet')return [sx*.92,sy*.92,sz*.92];
  const lobes=[[0,-.12,0,.97,.75,.87],[-.71,-.13,-.04,.57,.53,.60],[.72,-.13,-.06,.58,.53,.59],[-.36,.39,-.03,.60,.59,.66],[.39,.43,-.08,.59,.64,.65]];
- const sdf=p=>{let d=1e4;for(const [x,y,z,rx,ry,rz] of lobes){const b=(Math.hypot((p[0]-x)/rx,(p[1]-y)/ry,(p[2]-z)/rz)-1)*Math.min(rx,ry,rz),h=Math.max(.29-Math.abs(d-b),0)/.29;d=Math.min(d,b)-h*h*.29*.25;}return d;};
+ const sdf=p=>{let d=1e4;for(const [x,y,z,rx,ry,rz] of lobes){const b=(Math.hypot((p[0]-x)/rx,(p[1]-y)/ry,(p[2]-z)/rz)-1)*Math.min(rx,ry,rz),h=Math.max(.115-Math.abs(d-b),0)/.115;d=Math.min(d,b)-h*h*.115*.25;}return d;};
  let low=0,high=1.8;for(let n=0;n<21;n++){const mid=(low+high)/2;if(sdf([sx*mid,sy*mid,sz*mid])<0)low=mid;else high=mid;}const radius=(low+high)/2;return [sx*radius,sy*radius,sz*radius];
 }
 function frontSurface(mesh){
@@ -54,16 +54,12 @@ function clothBand(){return surface((u,v)=>{const a=u*Math.PI*2,b=v*Math.PI*2,ra
 function ribbon(side,length){return surface((u,v)=>{const a=v*Math.PI*2,width=.10*(1-.18*u)*Math.pow(Math.sin(Math.PI*clamp(u,.001,.999)),.15);return [side*.07*u*u+Math.cos(a)*width,-length*u,.06*Math.sin(u*Math.PI)+.10*u*u+Math.sin(a)*.024];},12,10);}
 function cap(){return surface((u,v)=>{const a=u*Math.PI/2,b=v*Math.PI*2,r=Math.sin(a);return [r*Math.cos(b)+.18*Math.pow(Math.cos(a),2),Math.cos(a)*.60,r*.93*Math.sin(b)];},14,28);}
 function petal(){return surface((u,v)=>{const a=v*Math.PI*2,w=.11*Math.pow(Math.sin(Math.PI*u),.7);return [Math.cos(a)*w,.32*u,.075*Math.sin(u*Math.PI)-.045*u+Math.sin(a)*.028*Math.sin(Math.PI*u)];},12,12);}
-function orbitBand(){return surface((u,v)=>{const a=u*Math.PI*2,b=v*Math.PI*2,r=1.38+.14*Math.sign(Math.cos(b))*Math.pow(Math.abs(Math.cos(b)),.28);return [r*Math.cos(a),.025*Math.sin(b),r*Math.sin(a)];},48,8);}
+function orbitBand(){return surface((u,v)=>{const a=u*Math.PI*2,b=v*Math.PI*2,r=1.285+.091*Math.sign(Math.cos(b))*Math.pow(Math.abs(Math.cos(b)),.28);return [r*Math.cos(a),.025*Math.sin(b),r*Math.sin(a)];},48,8);}
 const bell=(x,y,cx,cy,rx,ry)=>Math.exp(-(((x-cx)/rx)**2)-((y-cy)/ry)**2);
 function animalBody(a,u,v){
- // Spend the existing mesh budget on the face, where markings and mouths need it.
- const latitude=u*Math.PI+.20*Math.sin(u*Math.PI*2),longitude=v*Math.PI*2+.62*Math.cos(v*Math.PI*2);
- const sx=Math.sin(latitude)*Math.cos(longitude),sy=Math.cos(latitude),sz=Math.sin(latitude)*Math.sin(longitude),[w,h,d,m]=a.shape,x=sx*w*(1-.055*sy),y=sy*h-.025;
- const cheek=(a.id==='kitten'?.085:a.id==='shiba'||a.id==='samoyed'?.075:.045)*(bell(x,y,.51,-.16,.3,.29)+bell(x,y,-.51,-.16,.3,.29));
- const muzzle=m*(.65*bell(x,y,0,-.19,.42,.29)+.27*bell(x,y,-.19,-.25,.23,.20)+.27*bell(x,y,.19,-.25,.23,.20));
- const tuft=a.id==='poodle'?.035*Math.sin(u*24)**2*Math.cos(v*Math.PI*12)**2:a.id==='samoyed'?.023*Math.cos(v*Math.PI*14)**2:0;
- return [x*(1+tuft),y*(1+tuft),sz*d+(sz>0?(cheek+muzzle)*Math.pow(sz,.35):0)];
+ const [sx,sy,sz]=spherePoint(u,v),[w,h,d]=a.shape;
+ const soft=n=>Math.sign(n)*Math.pow(Math.abs(n),.91),y=soft(sy);
+ return [soft(sx)*w*(1-y*.055),y*h,soft(sz)*d*(1-y*.055)];
 }
 function catEar(side,inner=false){
  // A padded triangular shell with a broad embedded root, not a pinched tube.
@@ -95,10 +91,16 @@ function petEar(a,side,inner=false){
 function petTail(a){
  return surface((u,v)=>{
   const t=a.tailType,angle=v*Math.PI*2,curl=t==='curl'||t==='fluffCurl',cat=t==='cat',pom=t==='pom';
-  if(pom){const center=[.17,.12,-.17],s=spherePoint(u,v);return center.map((x,i)=>x+s[i]*.23);}
-  const centerAt=q=>{if(curl){const k=q*Math.PI*1.65;return [.18+Math.sin(k)*.27,.22+(1-Math.cos(k))*.25,-.18-.10*q];}if(cat){const k=q*Math.PI*1.15;return [.20+Math.sin(k)*.31,.63*q-.12,-.14-.08*q];}return t==='feather'?[.60*q,.10+.57*q,-.13-.36*q]:[.39*q,.20*q*q,-.15-.18*q];};
+  // Root stays inside the body even at the extreme of a wag.
+  const centerAt=q=>{
+   if(curl){const k=q*Math.PI*1.48;return [.46*Math.sin(k)+.19*q,.38*(1-Math.cos(k)),.05*q];}
+   if(cat){const k=q*Math.PI*.85;return [.53*Math.sin(k)+.19*q,.74*q*q,.14*q];}
+   if(pom)return [.54*q,.51*q,.06*q];
+   return t==='feather'?[.68*Math.sin(1.52*q),.79*q*q,.135*q]:[.51*q,.31*q*q,.08*q];
+  };
   const center=centerAt(u),axis=unit(sub(centerAt(clamp(u+.001,0,1)),centerAt(clamp(u-.001,0,1)))),right=unit(cross(axis,[0,0,1])),up=cross(axis,right);
-  const r=(t==='fluffCurl'?.18:t==='feather'?.20:cat?.095:.12)*Math.pow(Math.sin(Math.PI*u),curl?.40:cat?.30:.55);
+  const r=pom?.10:cat?.149*Math.sqrt(Math.max(0,1-Math.max(0,(u-.8)*5)**2)):
+   (curl?.208:t==='feather'?.241:.19)*(1-u)**.47*(.82+.38*Math.sin(u*Math.PI));
   return center.map((x,i)=>x+r*(Math.cos(angle)*right[i]+Math.sin(angle)*up[i]));
  },14,16);
 }
@@ -110,10 +112,11 @@ const spot=(x,y,cx,cy,rx,ry)=>smooth(.34,.50,bell(x,y,cx,cy,rx,ry));
 function mask(key,x,y,z,part){
  const body=part==='body',tail=part==='tail',ear=part==='ear';
  const front=smooth(.12,.48,z),back=1-smooth(-.30,.18,z),chest=spot(x,y,0,-.65,.61,.43),cheeks=Math.max(spot(x,y,-.47,-.24,.39,.28),spot(x,y,.47,-.24,.39,.28));
- let muzzle=body?spot(x,y,0,-.23,.43,.29)*front:0,one=0,two=0;
+ let muzzle=body?spot(x,y,0,-.145,.33,.204)*front:0,one=0,two=0;
+ if(body&&['golden','cat-tabby'].includes(key))muzzle=Math.max(muzzle,smooth(.37,.46,-y+.08*Math.cos(5*x))*front);
  if(key==='shiba'||key==='corgi'){
-  const blaze=key==='corgi'?spot(x,y,.025+.055*y,.49,.095,.38):0;
-  one=body?Math.max(cheeks*.95,chest,blaze)*front:tail?smooth(.10,.25,y):0;
+  const blaze=key==='corgi'?smooth(.19,.12,Math.abs(x-.035*Math.sin(7*y))):0;
+  one=body?Math.max(smooth(.16,.25,-y+.1*Math.cos(6*x)),blaze)*front:tail?smooth(.10,.25,y):0;
  }
  if(key==='husky'){
   const cap=spot(x,y,0,.73,.92,.53),eyeMask=Math.max(spot(x,y,-.46,.26,.32,.45),spot(x,y,.46,.26,.32,.45));
@@ -122,7 +125,7 @@ function mask(key,x,y,z,part){
  }
  if(key==='border'){
   const blaze=spot(x-.035*Math.sin(y*4),y,0,.42,.10+.045*Math.max(0,y),.61);
-  one=body?Math.max(blaze,chest,cheeks*.75)*front:tail?smooth(.25,.40,x):0;
+  one=body?Math.max(blaze,smooth(.12,.2,-y+.065*Math.cos(6*x)))*front:tail?smooth(.25,.40,x):0;
  }
  if(key==='beagle'){
   one=body?back*spot(x,y,0,.24,.85,.75):0;

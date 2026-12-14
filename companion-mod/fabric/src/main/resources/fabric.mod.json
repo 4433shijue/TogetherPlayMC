@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "together_companion",
-  "version": "0.6.0",
+  "version": "0.17.0",
   "name": "Together Companion",
   "description": "A private, client-side conversational companion. Singleplayer only.",
   "environment": "client",

@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="together_companion"
-version="0.6.0"
+version="0.17.0"
 displayName="Together Companion"
 description='''Private singleplayer conversation and a client-side companion orb.'''
 [[dependencies.together_companion]]

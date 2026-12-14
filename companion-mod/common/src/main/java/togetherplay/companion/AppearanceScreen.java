@@ -16,6 +16,14 @@ public final class AppearanceScreen extends Screen {
     public AppearanceScreen(Screen parent,CompanionClient c){super(Component.literal("伙伴设置"));this.parent=parent;this.c=c;draft=c.config.appearance();personality=c.config.personality();owner=c.roleId;chatter=c.config.chatter;}
     private int left(){return Math.max(12,(width-460)/2);}private int span(){return Math.min(460,width-24);}private int controls(){return (int)(span()*.57);}
     private String value(String key){return CompanionConfig.get(draft,key,"");}private boolean flag(String key){return draft.has(key)&&draft.get(key).getAsBoolean();}
+    private Button expressionButton;
+    private boolean cycling;
+    private long previewStarted=System.currentTimeMillis();
+    private void nextExpression(){
+        expression=(expression+1)%EXPRESSIONS.size();
+        previewStarted=System.currentTimeMillis();
+        expressionButton.setMessage(Component.literal(EXPRESSIONS.get(expression).label()));
+    }
     private Button button(String label,int x,int y,int w,Runnable action){Button b=Button.builder(Component.literal(label),ignored->action.run()).bounds(x,y,w,20).build();addRenderableWidget(b);return b;}
     private void rebuild(){clearWidgets();init();}
     private void toggle(String key){draft.addProperty(key,!flag(key));rebuild();}
@@ -59,7 +67,9 @@ public final class AppearanceScreen extends Screen {
         int px=x+cw+12,pw=w-cw-12;
         button("视角："+new String[]{"正面","侧面","背面"}[view],px,height-118,pw,()->{view=(view+1)%3;rebuild();});
         button(cave?"光线：洞穴":"光线：白天",px,height-92,pw,()->{cave=!cave;rebuild();});
-        button("预览："+EXPRESSIONS.get(expression).label(),px,height-66,pw,()->{expression=(expression+1)%EXPRESSIONS.size();rebuild();});
+        expressionButton=button(EXPRESSIONS.get(expression).label(),px,height-66,pw-48,this::nextExpression);
+        if(!flag("face")||flag("reducedMotion"))cycling=false;
+        button(cycling?"暂停":"轮播",px+pw-44,height-66,44,()->{cycling=!cycling;previewStarted=System.currentTimeMillis();rebuild();}).active=flag("face")&&!flag("reducedMotion");
         button(saving?"正在保存…":"保存",x,height-29,(w-6)/2,this::save);button("返回",x+(w+6)/2,height-29,(w-6)/2,this::onClose);
         if(saving)for(var child:children())if(child instanceof AbstractWidget widget)widget.active=false;
     }
@@ -76,7 +86,7 @@ public final class AppearanceScreen extends Screen {
             if(owner.equals(c.roleId)){c.config.appearance(saved);c.config.personality(savedRole.getAsJsonObject("personality"));c.config.chatter=chatter;c.config.save();}if(minecraft.screen==this)minecraft.setScreen(parent);
         });
     }
-    @Override public void tick(){for(EditBox field:fields)GameVersion.tick(field);if(saving&&System.currentTimeMillis()-saveStarted>8000){saving=false;c.cancelRequest(requestId);error="保存尚未确认，请检查连接后重试。";rebuild();}}
+    @Override public void tick(){if(cycling&&!saving&&System.currentTimeMillis()-previewStarted>=EXPRESSIONS.get(expression).duration())nextExpression();for(EditBox field:fields)GameVersion.tick(field);if(saving&&System.currentTimeMillis()-saveStarted>8000){saving=false;c.cancelRequest(requestId);error="保存尚未确认，请检查连接后重试。";rebuild();}}
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
         g.fill(0,0,width,height,0xF01B2929);int x=left(),cw=controls(),pw=span()-cw-12,px=x+cw+12;g.drawString(font,title,x,18,0xB8E8D2);
         if(page==1&&section<2){int first=section==0?0:6,length=section==0?6:5,count=Math.max(2,(height-188)/34*2),start=slice*count;for(int i=start;i<Math.min(length,start+count);i++){int at=i-start;g.drawString(font,LABELS[first+i],x+(at%2)*((cw-6)/2+6),104+(at/2)*34,0xDDE8E0);}}
@@ -84,7 +94,7 @@ public final class AppearanceScreen extends Screen {
         if(page==3&&value(personality,"mode").equals("role"))g.drawWordWrap(font,Component.literal("继续使用角色人设。采用形态性格时，名字、关系和共同记忆仍会保留。"),x,108,cw,0xDDE8E0);
         if(page==3&&value(personality,"mode").equals("custom"))g.drawString(font,"最多 2000 字符，保留原有人设。",x,99,0xDDE8E0);
         CompanionConfig preview=CompanionConfig.preview(draft);int cy=(82+height-124)/2;double radius=Math.max(7,Math.min(pw/3.6,(height-206)/3.6));
-        OrbPreview.draw(g,px+pw/2.0,cy,radius,preview,EXPRESSIONS.get(expression).id(),System.currentTimeMillis(),new double[]{0,.85,Math.PI}[view],cave?.12:1);
+        OrbPreview.draw(g,px+pw/2.0,cy,radius,preview,EXPRESSIONS.get(expression).id(),System.currentTimeMillis()-previewStarted,new double[]{0,.85,Math.PI}[view],cave?.12:1);
         g.drawCenteredString(font,OrbShape.get(preview).name(),px+pw/2,68,0xDDE8E0);
         String hint=error.isEmpty()?(page==1?"色值可自由输入；表情自动色在装饰页关闭。":page==4?"饰品都能随时穿戴，不需要解锁。":page==3?"口癖偶尔使用；认真交流时优先说清楚。":"换形态、品种保留配色；毛色预设在配色页。"):error;
         g.drawString(font,font.plainSubstrByWidth(hint,span()),x,height-42,error.isEmpty()?0xAABCB3:0xFFD2A0);super.render(g,mx,my,pt);

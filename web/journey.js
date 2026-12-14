@@ -33,10 +33,33 @@ export function setupJourney({getState,api,toast,run,refresh}){
   $('chat-colors-reset').onclick=()=>fillChat(null);
   const styleUI=setupOrbStyle({preview,getRoleId:()=>$('role-id').value,api,toast,run});
   function previewAppearance(){return {...styleUI.read(),face:$('orb-face').checked,reducedMotion:$('orb-reduced-motion').checked,mode:$('orb-mode').value,color:$('orb-color').value,color2:$('orb-color2').value};}
-  function preview(){const a=previewAppearance(),state=$('expression-choice').value;showFace($('orb-expression-preview'),state,{...a,...styleUI.previewOptions()});$('expression-cue').textContent=expressionFaces.find(f=>f.id===state)?.cue||'';
+  const cycle=document.createElement('input');
+  cycle.type='checkbox';cycle.id='expression-cycle';
+  const cycleLabel=el('label',undefined,'check');
+  cycleLabel.append(cycle,'轮播表情');
+  $('expression-choice').closest('label').after(cycleLabel);
+  let cycleTimer;
+  function scheduleCycle(){
+    clearTimeout(cycleTimer);
+    const select=$('expression-choice');
+    if(!cycle.checked||!expressionFaces.length)return;
+    cycleTimer=setTimeout(()=>{
+      if(select.getClientRects().length&&!document.hidden){
+        select.selectedIndex=(select.selectedIndex+1)%expressionFaces.length;
+        preview();
+      }else scheduleCycle();
+    },expressionFaces[select.selectedIndex]?.duration||3600);
+  }
+  cycle.onchange=scheduleCycle;
+  function preview(){const a=previewAppearance(),state=$('expression-choice').value;
+    cycle.disabled=!a.face||a.reducedMotion;
+    if(cycle.disabled)cycle.checked=false;
+    scheduleCycle();
+    showFace($('orb-expression-preview'),state,{...a,...styleUI.previewOptions()});$('expression-cue').textContent=expressionFaces.find(f=>f.id===state)?.cue||'';
     for(const b of $('expression-gallery').children){b.setAttribute('aria-pressed',String(b.dataset.expression===state));showFace(b.querySelector('.expression-mini'),b.dataset.expression,a,false);}}
   faceLibrary.then(faces=>{expressionFaces=faces;$('expression-choice').replaceChildren(...faces.map(f=>{const o=el('option',f.label);o.value=f.id;return o;}));
-    $('expression-gallery').replaceChildren(...faces.map(f=>{const b=el('button');b.type='button';b.dataset.expression=f.id;b.setAttribute('aria-label','预览'+f.label);b.append(el('span',undefined,'expression-mini'),el('span',f.label));b.onclick=()=>{$('expression-choice').value=f.id;preview();};return b;}));preview();}).catch(e=>{$('expression-cue').textContent=e.message;});
+    $('expression-gallery').replaceChildren(...faces.map(f=>{const b=el('button');b.type='button';b.dataset.expression=f.id;b.setAttribute('aria-label','预览'+f.label);b.append(el('span',undefined,'expression-mini'),el('span',f.label));b.onclick=()=>{cycle.checked=false;$('expression-choice').value=f.id;preview();showFace($('orb-expression-preview'),f.id,{...previewAppearance(),...styleUI.previewOptions()},true,true);};return b;}));preview();}).catch(e=>{$('expression-cue').textContent=e.message;});
+  $('expression-choice').addEventListener('change',()=>{cycle.checked=false;});
   for(const id of ['orb-face','orb-reduced-motion','expression-choice','orb-mode','orb-color','orb-color2'])$(id).addEventListener('change',preview);
   const action=b=>api('/api/companion/journey',{world:world||getState()?.session.world,...b});
   const btn=(name,fn)=>{const b=el('button',name);b.type='button';b.onclick=run(fn);return b;};
@@ -86,7 +109,7 @@ export function setupJourney({getState,api,toast,run,refresh}){
     $('guide-level').value=s.session.guideLevel||s.roles.find(r=>r.id===s.selectedRole)?.guideLevel||'hint';
     if(!filledVision){filledVision=true;const v=s.visionProvider||{};$('vision-enabled').checked=!!v.enabled;$('vision-config').hidden=!v.enabled;for(const [id,key] of [['vision-protocol','protocol'],['vision-url','url'],['vision-model','model'],['vision-tool-mode','toolMode']])$(id).value=v[key]||({protocol:'openai',toolMode:'chat'}[key]??'');$('vision-key').placeholder=v.hasKey?'已保存；留空保留':'单独接口的密钥';}
     const recap=s.session.recap,key=JSON.stringify(recap);if(key!==recapKey){recapKey=key;const box=$('journey-recap');box.hidden=!recap;box.replaceChildren();if(recap)box.append(el('strong','上次玩到这里'),el('p',recap.summary),btn('接着来',async()=>{world=s.session.world;await load(true);document.querySelector('[data-page="goals"]').click();await action({action:'recap-dismiss',world:s.session.world});await refresh();}),btn('今天换件事',async()=>{await action({action:'recap-dismiss',world:s.session.world});await refresh();}));}
-    const orb=$('hero-orb'),a=s.session.appearance;let expression=s.session.game?.expression||'calm';if(s.session.generation==='thinking'&&!['worried','sad','shy','surprised','proud','wink','confused','relieved'].includes(expression))expression='thinking';showFace(orb,expression,a||{});
+    const orb=$('hero-orb'),a=s.session.appearance;let expression=s.session.game?.expression||'calm';if(s.session.generation==='thinking'&&!['worried','sad','shy','surprised','proud','wink','confused','relieved','smirk','hurt','sideEye','speechless','hopeful'].includes(expression))expression='thinking';showFace(orb,expression,a||{});
     if($('page-journal').classList.contains('active')||$('page-goals').classList.contains('active'))void load().catch(e=>toast(e.message,true));
   }
   for(const b of nav.querySelectorAll('[data-page="journal"],[data-page="goals"]'))b.addEventListener('click',()=>load(true).catch(e=>toast(e.message,true)));

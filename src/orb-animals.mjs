@@ -3,9 +3,9 @@ import {dogEarProfiles} from './orb-dog-ears.mjs';
 const p=(mesh,x=0,y=0,z=0,rx=1,ry=1,rz=1,material='body',extra={})=>({kind:'mesh',mesh,x,y,z,rx,ry,rz,material,rotation:0,pitch:0,alpha:1,...extra});
 const fur=(color,color2,accentColor,muzzleColor,markingColor,markingColor2,innerEarColor='#DBA9A0',noseColor='#483534')=>({mode:'gradient',color,color2,accentColor,muzzleColor,markingColor,markingColor2,innerEarColor,noseColor});
 const breeds=[
- ['golden','金毛','厚垂耳和宽口鼻，摇着蓬松尾巴','drop','feather',[1.04,.91,.94,.23],fur('#E6BD79','#C69459','#C99756','#F5DBAD','#D8A15B','#F1D19A')],
+ ['golden','金毛','厚垂耳和宽口鼻，摇着蓬松尾巴','drop','feather',[1,.945,.947,.0],fur('#E6BD79','#C69459','#C99756','#F5DBAD','#D8A15B','#F1D19A')],
  ['shiba','柴犬','小立耳、圆脸颊和卷卷尾','point','curl',[1.04,.94,.91,.15],fur('#DFA064','#BA7546','#BD7B49','#FFF1D5','#FFF0D2','#A2633E')],
- ['corgi','柯基','大耳朵、宽脸和短豆豆爪','large','short',[1.16,.84,.90,.20],fur('#D7A163','#BA7D46','#C28A54','#FFF4DF','#FFF2DA','#AC703E')],
+ ['corgi','柯基','大耳朵、宽脸和短豆豆爪','large','short',[1.064,.872,.93,0],fur('#D7A163','#BA7D46','#C28A54','#FFF4DF','#FFF2DA','#AC703E')],
  ['husky','哈士奇','挺立的耳朵和额头眼周面罩','point','feather',[.98,1.00,.94,.21],fur('#DBE0E2','#A9B5BF','#697987','#F7F4E9','#526370','#ECF0EB')],
  ['border','边牧','半折耳、白色额线和蓬松尾尖','fold','feather',[1.01,.95,.94,.20],fur('#454A4D','#30383C','#343C40','#F7EEE0','#F5EEE0','#2C3437')],
  ['beagle','比格','长长垂耳和暖棕黑白斑块','long','short',[1.02,.92,.98,.24],fur('#FAEDD8','#E8D4B5','#B67B4E','#FFF4E2','#48403C','#BE8553')],
@@ -29,13 +29,15 @@ const earParts=a=>[-1,1].flatMap(side=>{
 });
 export const animalParts={};
 export const animalModels={};
-for(const a of [...dogBreeds,{id:'kitten',name:'猫猫球',earType:'cat',tailType:'cat',shape:[1.06,.90,.94,.095],palette:catCoats[0].palette}]){
+for(const a of [...dogBreeds,{id:'kitten',name:'猫猫球',earType:'cat',tailType:'cat',shape:[1.015,.921,.942,0],palette:catCoats[0].palette}]){
  const [earX,earY,earZ]=earRoot(a);
  animalParts['pet-'+a.id]=earParts(a);
- const parts=[p('body-'+a.id),p('pet-tail-'+a.id,.68,-.42,-.62,1,1,1,'accent',{motion:'tail'+(a.id==='kitten'?'Cat':a.tailType==='pom'?'Pom':a.tailType.includes('Curl')||a.tailType==='curl'?'Curl':'Dog')}),...[-1,1].map(side=>p('pet-paw',side*.42,-.77,.51,.18,.16,.22,'body',{motion:'paw'+(side<0?'Left':'Right')})),...[-1,1].map(side=>p('pet-pad',side*.42,-.81,.69,.09,.065,.025,'innerEar',{motion:'paw'+(side<0?'Left':'Right')}))];
+ const parts=[p('body-'+a.id),p('pet-tail-'+a.id,.58,-.29,-.57,1,1,1,'accent',{motion:'tail'+(a.id==='kitten'?'Cat':a.tailType==='pom'?'Pom':a.tailType.includes('Curl')||a.tailType==='curl'?'Curl':'Dog')}),...[-1,1].map(side=>p('pet-paw',side*.365,-.775,.44,.164,.162,.16,'body',{motion:'paw'+(side<0?'Left':'Right')})),...[-1,1].map(side=>p('pet-pad',side*.345,-.918,.486,.066,.026,.055,'innerEar',{motion:'paw'+(side<0?'Left':'Right')}))];
+ if(a.id==='poodle')parts.push(p('pet-tuft',1.12,.22,-.51,.214,.214,.214,'accent',{motion:'tailPomTip'}));
+ if(a.id==='golden'||a.id==='border')parts.push(p('pet-tuft',.025,.91,.05,.158,.102,.14,'body',{rotation:23}));
  if(a.id==='samoyed'||a.id==='poodle'){
   const tufts=a.id==='poodle'?[[-.32,.79],[0,.87],[.32,.79],[-.85,-.22],[.85,-.22],[-.56,-.65],[.56,-.65]]:[[-.88,-.04],[.88,-.04],[-.92,-.30],[.92,-.30],[-.73,-.56],[.73,-.56],[0,-.79]];
   for(const [x,y]of tufts)parts.push(p('pet-tuft',x,y,.13,a.id==='poodle'?.24:.28,.23,.27,'body'));
  }
- animalModels[a.id]={...a,material:'plush',softness:.48,face:[0,-.015,1,a.id==='kitten'?.99:1.06],parts,earPreset:'pet-'+a.id,fittings:{ears:[earX,earY,earZ],scarf:[a.shape[0]*.88,-.55,.85],hat:dogEarProfiles[a.id]?.hat??[.46,.75],flower:dogEarProfiles[a.id]?.flower??[.45,.59,.65]}};
+ animalModels[a.id]={...a,material:'plush',softness:.48,face:[0,0,1,1],parts,earPreset:'pet-'+a.id,fittings:{ears:[earX,earY,earZ],scarf:[a.shape[0]*.88,-.55,.85],hat:dogEarProfiles[a.id]?.hat??[.46,.75],flower:dogEarProfiles[a.id]?.flower??[.45,.59,.65]}};
 }

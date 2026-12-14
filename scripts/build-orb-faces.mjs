@@ -4,7 +4,7 @@ import {orbCatalogue} from '../src/orb-forms.mjs';
 import {buildOrbMeshes} from '../src/orb-geometry.mjs';
 const json=JSON.stringify(orbFaces);
 for(const target of ['../web/orb-faces.json','../companion-mod/common/src/main/resources/assets/together_companion/orb-faces.json'])await fs.writeFile(new URL(target,import.meta.url),json+'\n');
-console.log('Prepared 14 shared companion expressions.');
+console.log('Prepared '+orbFaces.length+' shared companion expressions.');
 for(const target of ['../web/orb-forms.json','../companion-mod/common/src/main/resources/assets/together_companion/orb-forms.json'])await fs.writeFile(new URL(target,import.meta.url),JSON.stringify(orbCatalogue)+'\n');
 console.log('Prepared 7 shapes, 8 dog breeds, 5 cat coats and fitted accessories.');
 const meshes=JSON.stringify(buildOrbMeshes());
