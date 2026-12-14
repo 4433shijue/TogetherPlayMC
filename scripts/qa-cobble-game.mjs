@@ -15,7 +15,7 @@ const qa=path.resolve('runtime/qa-cobble1211'),assets=path.join(qa,'launcher/ass
 const dir=await fs.mkdtemp(path.resolve('work/cobble-live-')),meta=JSON.parse(await fs.readFile(path.join(qa,'metadata.json'),'utf8'));
 const game=connectionOnly?path.join(dir,'ABC'):path.join(qa,'game');if(connectionOnly)await fs.mkdir(game);
 const profile={id:'qa-cobble',name:connectionOnly?'ABC':'Cobblemon QA',version:'1.21.1',loader:'fabric',gameDir:game},owner='TogetherHost';
-const store=new Store(dir);store.set('provider',{protocol:'openai',url:'http://127.0.0.1:1',model:'offline acceptance',toolMode:'native'});store.saveRole({...store.roles()[0],chatter:'quiet'});store.close();
+const store=new Store(dir);store.set('provider',{protocol:'openai',url:'http://127.0.0.1:1',model:'offline acceptance',toolMode:'native'});store.saveRole({...store.roles()[0],chatter:'quiet',...(connectionOnly?{appearance:{form:'puppy',dogBreed:'golden',color:'#E4B270',color2:'#F7DAAA',accentColor:'#D6A15D',mode:'gradient',accessory:'scarf',accessoryColor:'#52CFA6',eyeColor:'#342128',autoEyeColor:false}}:{})});store.close();
 const model=async(_c,input)=>{
  const last=input.messages.at(-1);
  if(last.role==='tool'){const result=JSON.parse(last.content);console.log('GIFT_TOOL',result);return {content:result.error??('游戏回执 '+result.status),calls:[]};}
@@ -44,6 +44,10 @@ const timer=setInterval(async()=>{try{const c=app.companion.chat,k=app.companion
    if(closing)return;const state=await (await fetch(app.url+'/api/state')).json();
    const live=state.companion.setup.live,log=await fs.readFile(logfile,'utf8');
    if(live?.profileId===profile.id&&live.roleId===state.selectedRole&&live.world&&log.includes('LIVE_TURN')){
+     closing=true;
+     c.log('owner_chat',{text:'小伴，你好可爱，摸摸'});
+     await new Promise(r=>setTimeout(r,1750));
+     console.log('EXPRESSION',c.observation.expression,log.split('\n').filter(x=>/LIVE_(FOLLOW|TURN)/.test(x)).map(x=>x.slice(-125)));
      success=true;console.log('LIVE_CONNECTION',profile.name,state.roles.find(r=>r.id===live.roleId).name,live.world,dir,child.pid);
      const marks=await fs.readdir(path.join(game,'screenshots')).catch(()=>[]);
      const ps="Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class KeyQA{[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr k,IntPtr l);}';$h=(Get-Process -Id "+child.pid+").MainWindowHandle;[KeyQA]::PostMessage($h,256,113,3932161);Start-Sleep -Milliseconds 130;[KeyQA]::PostMessage($h,257,113,([intptr](-1070006271)))";

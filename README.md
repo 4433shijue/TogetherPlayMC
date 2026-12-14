@@ -2,9 +2,15 @@
 
 一个属于你的本地 Minecraft AI 伙伴。你照常玩，他在身边陪你聊天、记住共同经历，在你需要时帮忙查资料。
 
-**Windows · Minecraft Java 1.20.1 · 单人世界 · 当前版本 0.16.0**
+**Windows · Minecraft Java 1.20.1 / 1.21.1 · 单人世界 · 当前版本 0.17.0**
 
-[下载 Windows 完整版](https://github.com/4433shijue/TogetherPlayMC/releases/latest) · [正式版更新说明](docs/v016-release-notes.md) · [开发版更新：整合包与 NeoForge](docs/2026-11-24-modpacks.md) · [开源项目与整合包致谢](CREDITS.md) · [适配范围](docs/compatibility.md)
+[下载 Windows 完整版](https://github.com/4433shijue/TogetherPlayMC/releases/latest) · [正式版更新说明](docs/v017-release-notes.md) · [整合包与 NeoForge](docs/2026-11-24-modpacks.md) · [开源项目与整合包致谢](CREDITS.md) · [适配范围](docs/compatibility.md)
+
+## 小球焕新
+
+18 款造型、20 种动态表情。五官贴合曲面，配色保留 11 个外观色和 2 个聊天色。切换形态不换色，想换毛色时再点「采用这套毛色」。[查看表情](docs/screenshots/v017/expressions.png) · [验收记录](docs/v017-acceptance.md)
+
+![小球图鉴](docs/screenshots/v017/models.png)
 
 ## 已有功能
 
