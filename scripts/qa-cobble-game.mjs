@@ -24,9 +24,9 @@ const model=async(_c,input)=>{
 };model.contextSource='fixture';
 const app=await createApp({port:0,directory:dir,companionProfiles:[profile],companionRequest:model});
 try{
-const build=path.resolve('companion-mod/fabric1211/build/libs'),name='together-companion-fabric-1.21.1-0.17.0';
+const build=path.resolve('companion-mod/fabric1211/build/libs'),name='together-companion-fabric-1.21.1-0.18.0';
 await installProfile(app.companion.profiles[0],{directory:dir,endpoint:app.url,dist:build});await fs.copyFile(path.join(build,name+'-live-test.jar'),path.join(game,'mods/together-live-probe.jar'));
-await fs.writeFile(path.join(game,'options.txt'),'lang:zh_cn\nfullscreen:false\npauseOnLostFocus:false\nrenderDistance:5\nsimulationDistance:5\nmaxFps:45\nsoundCategory_master:0.0\n');
+await fs.writeFile(path.join(game,'options.txt'),'lang:zh_cn\ntutorialStep:none\nfullscreen:false\npauseOnLostFocus:false\nrenderDistance:5\nsimulationDistance:5\nmaxFps:45\nsoundCategory_master:0.0\n');
 const world=await createPracticeWorld(game),classpath=[],native=path.join(dir,'natives');await fs.mkdir(native);
 for(const l of meta.libraries){if(!rulesAllow(l.rules))continue;const [g,n,v,c]=l.name.split(':'),rel=l.downloads?.artifact?.path??g.replaceAll('.','/')+'/'+n+'/'+v+'/'+n+'-'+v+(c?'-'+c:'')+'.jar';if(!/^[\w./+\-]+$/.test(rel)||rel.includes('..'))throw Error('library path');
  const file=path.join(libs,rel);await fs.access(file);classpath.push(file);
@@ -50,7 +50,7 @@ const timer=setInterval(async()=>{try{const c=app.companion.chat,k=app.companion
      console.log('EXPRESSION',c.observation.expression,log.split('\n').filter(x=>/LIVE_(FOLLOW|TURN)/.test(x)).map(x=>x.slice(-125)));
      success=true;console.log('LIVE_CONNECTION',profile.name,state.roles.find(r=>r.id===live.roleId).name,live.world,dir,child.pid);
      const marks=await fs.readdir(path.join(game,'screenshots')).catch(()=>[]);
-     const ps="Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class KeyQA{[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr k,IntPtr l);}';$h=(Get-Process -Id "+child.pid+").MainWindowHandle;[KeyQA]::PostMessage($h,256,113,3932161);Start-Sleep -Milliseconds 130;[KeyQA]::PostMessage($h,257,113,([intptr](-1070006271)))";
+     const ps="Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class KeyQA{[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr k,IntPtr l);}';$h=(Get-Process -Id "+child.pid+").MainWindowHandle;"+(process.argv.includes("--f8")?"[KeyQA]::PostMessage($h,256,119,4325377);Start-Sleep -Milliseconds 120;[KeyQA]::PostMessage($h,257,119,([intptr](-1069416447)));Start-Sleep -Milliseconds 1700;":"")+"[KeyQA]::PostMessage($h,256,113,3932161);Start-Sleep -Milliseconds 130;[KeyQA]::PostMessage($h,257,113,([intptr](-1070006271)))";
      closing=true;const capture=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',ps],{windowsHide:true,stdio:'ignore'});await new Promise(r=>capture.once('exit',r));
      for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,300));const f=(await fs.readdir(path.join(game,'screenshots')).catch(()=>[])).find(f=>f.endsWith('.png')&&!marks.includes(f));if(f){await fs.copyFile(path.join(game,'screenshots',f),path.join(dir,'world.png'));console.log('SCREENSHOT',path.join(dir,'world.png'));break;}}
      closing=false;stop();

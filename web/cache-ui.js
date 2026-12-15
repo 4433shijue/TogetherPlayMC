@@ -19,7 +19,7 @@ export function setupCacheUI({api,run,getState,toast,onFinished=()=>{}}){
  $('cache-preview').onclick=handle(async()=>{const token=generation;preview=await call('preview');if(token!==generation){preview=null;return;}$('cache-test-input').textContent=preview.system+'\n\n'+preview.questions.join('\n');$('cache-test-status').textContent=preview.model+' · '+preview.policy.reason+' '+preview.characters+' 个固定前缀字符。'+preview.note;$('cache-start').disabled=false;});
  $('cache-start').onclick=handle(async()=>{if(!preview)throw Error('请先预览测试内容。');const result=await call('start',{id:preview.id});preview=null;show(result);await status();});
  $('cache-cancel').onclick=handle(async()=>{await call('cancel');await status();});
- document.querySelector('[data-page="usage"]').addEventListener('click',run(status));
+ document.querySelector('[data-page="diagnostics"]').addEventListener('click',run(status));
  window.addEventListener('beforeunload',cancelPoll);
  return {render(){const s=getState();if(!s)return;const nextScope=s.selectedRole+JSON.stringify([s.provider.protocol,s.provider.url,s.provider.model,s.provider.cachePolicy,s.visionProvider]);if(scope&&scope!==nextScope){generation++;preview=null;active=false;cancelPoll();buttons();$('cache-start').disabled=true;$('cache-test-input').textContent='连接或伙伴发生变化，请重新预览。';$('cache-test-results').replaceChildren();$('cache-test-status').textContent='请重新预览当前连接。';}scope=nextScope;
   const current=JSON.stringify([s.provider.cachePolicy,s.visionProvider?.cachePolicy]);if(seen!==current){seen=current;$('cache-policy').value=s.provider.cachePolicy??'auto';$('vision-cache-policy').value=s.visionProvider?.cachePolicy??'auto';}

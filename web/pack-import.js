@@ -1,4 +1,4 @@
-export function setupPackImport({getState,api,run,el,btn}){
+export function setupPackImport({getState,api,run,el,btn,manage}){
  const $=id=>document.getElementById(id),url='/api/companion/pack-import';
  const call=(action,data={})=>api(url,{action,...data});
  const panel=el('article');panel.id='pack-library';
@@ -55,7 +55,7 @@ panel.innerHTML='<h3>本地整合包资料库</h3><div class="buttons"><label cl
    for(const b of p.bound){
      const section=el('div');section.append(el('p','已关联：'+b.name+' · '+(b.canInstall?'支持游戏内伙伴':'可查资料，当前版本暂不能安装伙伴')),el('p',b.path,'source-url'));
      const supplement=btn(b.index?'更新本机资料':'从实例补全资料',async()=>{await call('supplement',{pack:p.id,profileId:b.id});await load();});supplement.dataset.supplement='';supplement.disabled=busy();section.append(supplement);
-     if(b.canInstall)section.append(btn('安装伙伴',async()=>{const m=await call('install',{pack:p.id,profileId:b.id});section.append(el('p','已安装：'+m.installed));}));
+     if(b.canInstall)section.append(btn('前往游戏管理',()=>manage(b.id)));
      section.append(btn('解除关联',async()=>{await call('unbind',{pack:p.id,profileId:b.id});rendered='';await load();}));d.append(section);
    }
    const target=el('div');d.append(target);void matches(target,p.id,seq);

@@ -40,7 +40,7 @@ try{
    assert.ok(c?.canInstall&&c.matchedMods>=200,JSON.stringify(c));assert.equal(app.companion.profiles.length,0);
    await pick.selectOption(c.id);await page.getByRole('button',{name:'确认绑定'}).click();
    const install=page.locator('#pack-detail').getByRole('button',{name:'安装伙伴',exact:true});await install.waitFor({timeout:180000});
-   assert.equal(app.companion.profiles.length,0);await install.click();await page.getByText('已安装：together-companion-fabric-1.21.1-0.17.0.jar',{exact:true}).waitFor({timeout:180000});
+   assert.equal(app.companion.profiles.length,0);await install.click();await page.getByText('已安装：together-companion-fabric-1.21.1-0.18.0.jar',{exact:true}).waitFor({timeout:180000});
    console.log('MATCH_AND_INSTALL',JSON.stringify(c));
  }
  assert.deepEqual(errors,[]);await page.locator('#pack-library').screenshot({path:path.join(dir,'recipe.png')});

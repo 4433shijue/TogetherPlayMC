@@ -11,10 +11,10 @@ import {PackKnowledge} from '../src/pack-knowledge.mjs';
 import {OfficialResearch} from '../src/official-research.mjs';
 test('mod diagnostics distinguish current bytes, old content and duplicate installs',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'together-mod-build-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const mods=path.join(dir,'game/mods'),artifacts=path.join(dir,'artifacts');await fs.mkdir(mods,{recursive:true});await fs.mkdir(artifacts);
- const name='together-companion-fabric-1.20.1-0.17.0.jar',bytes=zipSync({'together-build.json':strToU8('{"version":"0.14.0"}')});await fs.writeFile(path.join(artifacts,name),bytes);assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'missing');
+ const name='together-companion-fabric-1.20.1-0.18.0.jar',bytes=zipSync({'together-build.json':strToU8('{"version":"0.14.0"}')});await fs.writeFile(path.join(artifacts,name),bytes);assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'missing');
  await fs.writeFile(path.join(mods,name),bytes);assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'current');
  await fs.writeFile(path.join(mods,name),zipSync({'old.txt':strToU8('old build')}));assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'outdated');
- await fs.writeFile(path.join(mods,'together-companion-forge-1.20.1-0.17.0.jar'),bytes);assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'conflict');
+ await fs.writeFile(path.join(mods,'together-companion-forge-1.20.1-0.18.0.jar'),bytes);assert.equal((await inspectModBuild(path.join(dir,'game'),'fabric',artifacts)).status,'conflict');
 });
 test('streaming drafts are transient and late chunks after cancel cannot reappear',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'together-stream-turn-')),store=new Store(dir),knowledge=new PackKnowledge(store);const events=[];let finish,sendText,started;const ready=new Promise(r=>started=r);

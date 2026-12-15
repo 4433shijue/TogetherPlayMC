@@ -4,10 +4,11 @@ export function setupVoice({api,toast,run}){
  let audio=null,url=null,epoch=0;
  function stop(){epoch++;audio?.pause();audio=null;if(url)URL.revokeObjectURL(url);url=null;}
  async function load(){const r=await api('/api/voice/config');for(const [key,field] of [['inputEnabled','input'],['outputEnabled','output'],['spatial','spatial']])$('voice-'+field).checked=r[key];for(const key of ['volume','rate'])$('voice-'+key).value=r[key];$('voice-name').replaceChildren();for(const v of [{name:'',label:'自动选择中文声音'},...r.voices]){const o=document.createElement('option');o.value=v.name;o.textContent=v.label||v.name+' · '+v.culture;$('voice-name').append(o);}$('voice-name').value=r.voice;$('voice-status').textContent=r.recognizers.some(v=>v.culture==='zh-CN')?'本机中文识别已就绪。语音默认关闭，可按需开启。':'本机尚无中文识别，请先在 Windows 语言设置安装中文语音组件。';}
- nav.addEventListener('click',run(load));
+ let loaded=false;
+ nav.addEventListener('click',run(async()=>{if(!loaded){await load();loaded=true;}}));
  $('voice-form').onsubmit=run(async()=>{stop();await api('/api/voice/config',{inputEnabled:$('voice-input').checked,outputEnabled:$('voice-output').checked,spatial:$('voice-spatial').checked,voice:$('voice-name').value,volume:Number($('voice-volume').value),rate:Number($('voice-rate').value)});toast('语音设置已保存，游戏会自动同步。');});
  $('voice-test').onclick=run(async()=>{stop();const current=epoch;$('voice-status').textContent='正在准备试听…';const r=await api('/api/voice/test',{});if(current!==epoch)return;const bytes=Uint8Array.from(atob(r.data),x=>x.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));audio=new Audio(url);audio.volume=Number($('voice-volume').value)/100;audio.onended=()=>{stop();$('voice-status').textContent='试听结束。';};await audio.play();$('voice-status').textContent='正在试听，可随时停止。';});
  $('voice-stop').onclick=run(async()=>{stop();$('voice-status').textContent='试听已停止。';await api('/api/voice/cancel',{});});
- document.querySelector('nav').addEventListener('click',e=>{if(e.target.closest('[data-page]')?.dataset.page!=='voice')stop();});
+ document.getElementById('tabs').addEventListener('click',e=>{if(e.target.closest('[data-page]')?.dataset.page!=='voice')stop();});
  return {load};
 }

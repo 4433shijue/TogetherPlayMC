@@ -10,5 +10,5 @@ export function setupMemoryEngine({api,run,toast,getState}){
  }
  $('memory-engine-settings').onsubmit=run(async()=>{await api('/api/plus/preferences',{save:true,semanticMemory:$('semantic-memory').checked,modelSummary:$('model-summary').checked});toast('记忆设置已保存。');await load();});
  $('memory-recall-form').onsubmit=run(()=>load({query:$('memory-recall-query').value}));$('memory-engine-refresh').onclick=run(()=>load());$('memory-index-build').onclick=run(()=>load({rebuild:true}));
- document.querySelector('[data-page="memory"]').addEventListener('click',run(()=>{initialized=false;return load();}));
+ document.querySelector('[data-page="diagnostics"]').addEventListener('click',run(()=>{initialized=false;return load();}));
 }

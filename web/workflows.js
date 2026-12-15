@@ -7,14 +7,15 @@ export function nextStep(state){
  const profiles=state.companion.profiles,actual=s.live&&profiles.find(p=>p.id===s.live.profileId);
  if(actual&&(!s.pack&&!s.profileId||s.profileId===actual.id)&&s.live.roleId===r.id)return ['online',r.name+'已连接到「'+actual.name+'」',s.live.world];
  if(actual)return ['wrong','当前连到「'+actual.name+'」，不是待配置的实例','请先退出当前世界，再打开 '+(s.name||s.pack?.name||'目标实例')];
- if(!s.name)return s.pack?['match',s.pack.name+' · 等待匹配游戏实例','我装好了，重新匹配']:['connect','控制台已就绪，选择要玩的游戏','连接与安装'];
+ if(!s.name)return s.pack?['match',s.pack.name+' · 等待匹配游戏实例','我装好了，重新匹配']:['connect','控制台已就绪，选择要玩的游戏','游戏管理'];
  if(!s.canInstall)return ['library',s.name+' · 当前版本仅可查资料','查看整合包资料'];
  if(!s.installed)return ['install','把'+r.name+'安装到「'+s.name+'」','核对并安装伙伴'];
  return ['enter','请用启动器打开「'+s.name+'」，进入单人世界','等待游戏连接'];
 }
 export function setupWorkflows({api,run,refresh,state,roleId,toast}){
  const btn=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=run(fn);return b;};
- const box=el('section');box.className='workflow';box.setAttribute('aria-label','下一步');$('page-play').prepend(box);
+ const setup=el('div');setup.className='setup-note';$('page-play').prepend(setup);
+ const box=el('section');box.className='workflow';box.setAttribute('aria-label','下一步');$('page-connect').prepend(box);
  const title=el('h2'),action=el('div'),detail=el('div'),diagnosis=el('details');diagnosis.append(el('summary','我没看到小球'));const hint=el('p');diagnosis.append(hint);box.append(title,action,detail,diagnosis);
  const archive=el('details'),rows=el('div');archive.append(el('summary','已归档伙伴'),rows);$('role-list').after(archive);
  const archiveButton=btn('归档这个伙伴',async()=>{const id=roleId();await api('/api/roles/archive',{id});await refresh();toast('已归档，可随时恢复。');});$('role-list').after(archiveButton);
@@ -51,15 +52,19 @@ export function setupWorkflows({api,run,refresh,state,roleId,toast}){
    else{const form=el('form'),input=el('input');input.placeholder='实例文件夹完整路径';input.required=true;form.append(input,el('button','核对这个目录'));form.onsubmit=run(()=>match(id,input.value.trim()));detail.append(form);}
  }
  function render(){
-   const st=state();box.hidden=st.mode!=='companion';const s=st.companion.setup;if(!s)return;
-   const [step,label,command]=nextStep(st),key=JSON.stringify([s,step,label,command]);if(key!==viewKey){
-     $('page-play').classList.toggle('setup-in-progress',st.mode==='companion'&&Boolean(s.pack||s.name||s.live));
+   const st=state();const s=st.companion.setup;if(!s)return;
+   const [step,label,command]=nextStep(st),key=JSON.stringify([s,step,label,command,st.provider.model]);if(key!==viewKey){
+     box.hidden=['connect','online'].includes(step);
+     setup.replaceChildren();
+     const need=['enter','online'].includes(step)?(st.provider.model?null:'provider'):step==='roles'?'roles':'connect';
+     setup.hidden=!need;
+     if(need)setup.append(el('span',need==='provider'?'尚未配置聊天模型':label),btn(({provider:'连接模型',roles:'选择伙伴',connect:'游戏管理'})[need],()=>nav(need)));
      viewKey=key;++seq;title.textContent=label;detail.replaceChildren();action.replaceChildren();diagnosis.open=false;
      hint.textContent=({roles:'先选择一个当前陪玩伙伴。',match:'在启动器中打开 ABC 实际使用的游戏目录，再重新匹配。',connect:'先选择已安装的游戏实例。',install:'核对版本和路径，退出游戏后安装伙伴。',library:'这个实例的版本或加载器暂不支持游戏内伙伴。',enter:'确认启动器选中的是下面这个目录；安装后请重启游戏并进入单人世界。',online:'世界已连接。请在游戏内打开伙伴设置（F8），检查球体显示和跟随位置。',wrong:command})[step];
-     if(s.path)action.append(el('p',[s.version,s.loader,s.path].filter(Boolean).join(' · ')));
+     if(s.path)action.append(el('p',[s.version,s.loader].filter(Boolean).join(' · ')));
      if(step==='match')action.append(btn(command,()=>match(s.pack.id)));
      else if(step==='install')action.append(btn(command,()=>{show('确认安装到这个实例');content.append(el('p',[s.name,s.version,s.loader,s.path].filter(Boolean).join(' · ')),btn('安装伙伴',async()=>{if(s.pack)await pack('install',{pack:s.pack.id,profileId:s.instance});else await api('/api/companion/install',{profileId:s.profileId});dialog.close();await refresh();}));}));
-     else if(['connect','library','roles'].includes(step))action.append(btn(command,()=>nav(step==='roles'?'roles':'connect')));
+     else if(['library','roles'].includes(step))action.append(btn(command,()=>nav(step==='roles'?'roles':'connect')));
      else action.append(el('p',command));
    }
    archiveButton.hidden=!st.roles.length;const ak=JSON.stringify(st.archivedRoles);

@@ -13,11 +13,15 @@ let app=await createApp({directory:data,port:0,companionProfiles:[]});app.store.
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);
- const go=async id=>{const target=page.locator('[data-page="'+id+'"]');if(!await target.isVisible())await page.locator('details.nav-group').filter({has:target}).locator('summary').click();await target.click();};
- await page.goto(app.url);await go('connect');await page.locator('#pack-file').setInputFiles(file);
+ const go=async id=>{
+  const group=({library:'goals',storage:'connect'})[id]||id;
+  await page.locator('[data-section="'+group+'"]').click();
+  if(id!=='play')await page.locator('[data-page="'+id+'"]').click();
+ };
+ await page.goto(app.url);await go('library');await page.locator('#pack-file').setInputFiles(file);
  await page.locator('#pack-status').filter({hasText:'资料已保存'}).waitFor();await page.goto('about:blank');await app.close();
  await fs.mkdir(path.join(game,'mods'),{recursive:true});for(const [f,v] of Object.entries(files))await fs.writeFile(path.join(game,f),v);
- app=await start();await page.goto(app.url);await page.getByRole('button',{name:'我装好了，重新匹配'}).click();
+ app=await start();await page.goto(app.url);await go("connect");await page.getByRole('button',{name:'我装好了，重新匹配'}).click();
  await page.getByPlaceholder('实例文件夹完整路径').fill(game);await page.getByRole('button',{name:'核对这个目录'}).click();
  const select=page.getByLabel('待配置实例');await select.waitFor();if(!await select.inputValue())await select.selectOption({index:1});
  await page.getByRole('button',{name:'确认这个实例'}).click();await page.getByRole('button',{name:'核对并安装伙伴'}).click();

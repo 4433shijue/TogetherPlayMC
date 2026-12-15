@@ -94,7 +94,7 @@ public final class CompanionClient {
         else if(type.equals("command_result")){Consumer<JsonObject> callback=callbacks.remove(CompanionConfig.get(event,"requestId",""));if(callback!=null)callback.accept(data);else if(data.has("error"))notice(data.get("error").getAsString());}
         else if(type.equals("error")||type.equals("notice")){if(type.equals("error"))expression.trigger("confused",System.currentTimeMillis());String message=CompanionConfig.get(data,"message","");if(!message.isEmpty())notice(message);}
     }
-    private void settings(JsonObject role){if(role==null)return;String nextRole=CompanionConfig.get(role,"id","");if(!nextRole.equals(roleId)){invalidateGift();voice.stop();roleId=nextRole;}nativeChat.scope(world+":"+CompanionConfig.get(role,"id",""));connection.name=CompanionConfig.get(role,"name",connection.name);if(role.has("appearance"))config.appearance(role.getAsJsonObject("appearance"));config.personality(role.has("personality")?role.getAsJsonObject("personality"):null);config.chatter=CompanionConfig.get(role,"chatter",config.chatter);config.guideLevel=CompanionConfig.get(role,"guideLevel",config.guideLevel);if(role.has("followDistance"))followDistance=Math.max(2,Math.min(6,role.get("followDistance").getAsDouble()));config.save();}
+    private void settings(JsonObject role){if(role==null)return;String nextRole=CompanionConfig.get(role,"id","");if(!nextRole.equals(roleId)){invalidateGift();voice.stop();roleId=nextRole;chatScreen=null;if(mc.screen instanceof CompanionScreen)openChat();}nativeChat.scope(world+":"+CompanionConfig.get(role,"id",""));connection.name=CompanionConfig.get(role,"name",connection.name);if(role.has("appearance"))config.appearance(role.getAsJsonObject("appearance"));config.personality(role.has("personality")?role.getAsJsonObject("personality"):null);config.chatter=CompanionConfig.get(role,"chatter",config.chatter);config.guideLevel=CompanionConfig.get(role,"guideLevel",config.guideLevel);if(role.has("followDistance"))followDistance=Math.max(2,Math.min(6,role.get("followDistance").getAsDouble()));config.save();}
     public void notice(String text){history.add(new Line("提示",text,new JsonArray()));if(mc.player!=null)mc.gui.getChat().addMessage(NativeChat.message("伙伴提示",text,"#E6C889","#E6C889"));}
     public boolean sendNativeChat(String text){
         if(!NativeChat.route(text,mc.player!=null&&mc.getSingleplayerServer()!=null&&!mc.getSingleplayerServer().isPublished(),config.paired()&&connection.enabled))return false;
@@ -102,8 +102,8 @@ public final class CompanionClient {
         voice.stop();connection.send(text.trim());return true;
     }
     public void tick(){
-        tick++;if(mc.level==null||mc.player==null||mc.getSingleplayerServer()==null){if(!world.isEmpty()){invalidateGift();world="";connection.world("");orb.reset();body.reset();expression.reset();exporter=null;history.clear();nativeChat.reset();callbacks.clear();captureAt=0;journeyState=new JsonObject();}return;}
-        String nextWorld=worldId();if(!world.equals(nextWorld)){world=nextWorld;orb.reset();body.reset();expression.reset();wasDead=wasSleeping=waitingForRecovery=false;sleepyNight=-1;lastHurtAt=0;history.clear();nativeChat.reset();callbacks.clear();progressObserver=new ProgressObserver();lastAdvancements=-1;recipeFingerprint=0;lastPosition=null;lastHealth=20;lastInventory="";lastDimension="";connection.world(world);exporter=null;}
+        tick++;if(mc.level==null||mc.player==null||mc.getSingleplayerServer()==null){if(!world.isEmpty()){invalidateGift();world="";connection.world("");orb.reset();body.reset();chatScreen=null;expression.reset();exporter=null;history.clear();nativeChat.reset();callbacks.clear();captureAt=0;journeyState=new JsonObject();}return;}
+        String nextWorld=worldId();if(!world.equals(nextWorld)){world=nextWorld;orb.reset();body.reset();chatScreen=null;expression.reset();wasDead=wasSleeping=waitingForRecovery=false;sleepyNight=-1;lastHurtAt=0;history.clear();nativeChat.reset();callbacks.clear();progressObserver=new ProgressObserver();lastAdvancements=-1;recipeFingerprint=0;lastPosition=null;lastHealth=20;lastInventory="";lastDimension="";connection.world(world);exporter=null;}
         if(captureAt>0&&tick>=captureAt){captureAt=0;try{mc.setScreen(new PhotoScreen(this,GamePhoto.capture(mc),captureJournal));}catch(Exception e){history.add(new Line("提示","无法截取游戏画面："+e.getMessage(),new JsonArray()));openChat();}}
         if(tick%100==0)progressObserver.request(mc);
         Vec3 pos=mc.player.position();if(lastPosition==null||pos.distanceTo(lastPosition)>.01||Math.abs(mc.player.getYRot()-lastYaw)>.5){lastActivity=System.currentTimeMillis();lastPosition=pos;lastYaw=mc.player.getYRot();}
@@ -167,7 +167,12 @@ public final class CompanionClient {
     }
     public static String item(ItemStack stack){return stack.isEmpty()?"空手":BuiltInRegistries.ITEM.getKey(stack.getItem())+" "+stack.getHoverName().getString()+" ×"+stack.getCount();}
     public void cancelReply(){invalidateGift();voice.stop();connection.cancel();mc.gui.setOverlayMessage(Component.literal("已停止回复和语音"),false);}
-    public void openChat(){if(mc.player!=null&&mc.getSingleplayerServer()!=null)mc.setScreen(new CompanionScreen(this));}
+    private CompanionScreen chatScreen;
+    public void openChat(){
+        if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if(chatScreen==null)chatScreen=new CompanionScreen(this);
+        mc.setScreen(chatScreen);
+    }
     public void request(String action,JsonObject args,Consumer<JsonObject> callback){
         if(!extended){JsonObject error=new JsonObject();error.addProperty("error","请更新本地服务至 0.6 后使用这个功能。");callback.accept(error);return;}
         if(!connection.status.equals("陪在你身边")){JsonObject error=new JsonObject();error.addProperty("error","伙伴未连接，请稍后重试。");callback.accept(error);return;}

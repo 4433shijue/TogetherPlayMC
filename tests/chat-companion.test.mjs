@@ -88,9 +88,9 @@ test('initial overview is cached, bounded and charged to the same quota',async t
 test('new mode defaults to no bot; pairing persists; native API and web writes remain authenticated',async t=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'together-api-'));let app=await createApp({directory:dir,port:0,companionProfiles:[{id:'fixture',name:'fixture',loader:'fabric',gameDir:dir}]});
   t.after(async()=>{await app.close();await fs.rm(dir,{recursive:true,force:true});});
-  const state=await fetch(app.url+'/api/state').then(r=>r.json());assert.equal(state.mode,'companion');assert.equal(app.session.bot,null);assert.equal(state.companion.profiles[0].token,undefined);
+  const state=await fetch(app.url+'/api/state').then(r=>r.json());assert.equal(state.mode,'companion');assert.equal(app.session,undefined);assert.equal(state.companion.profiles[0].token,undefined);
   const token=app.companion.profiles[0].token;assert.equal((await fetch(app.url+'/companion/v1/handshake',{method:'POST',body:'{}'})).status,403);
-  assert.equal((await fetch(app.url+'/api/companion/mode?mode=legacy')).status,405);
+  assert.equal((await fetch(app.url+'/api/companion/mode?mode=legacy')).status,410);
   await app.close();app=await createApp({directory:dir,port:0,companionProfiles:[{id:'fixture',name:'fixture',loader:'fabric',gameDir:dir}]});assert.equal(app.companion.profiles[0].token,token);
 });
 test('native client round trip stays private and rejects an expired world session',async t=>{
@@ -108,7 +108,7 @@ test('native client round trip stays private and rejects an expired world sessio
   await post('chat',{sessionId:joined.sessionId,text:'今天就一起散步吧'});
   await new Promise(r=>setTimeout(r,25));
   const updates=await fetch(app.url+`/companion/v1/events?sessionId=${joined.sessionId}&after=0`,{headers:{authorization:'Bearer '+token}}).then(r=>r.json());
-  assert.ok(updates.events.some(e=>e.type==='reply'&&e.data.text==='我在旁边陪你。'));assert.equal(app.session.bot,null);assert.equal(app.session.engine,null);
+  assert.ok(updates.events.some(e=>e.type==='reply'&&e.data.text==='我在旁边陪你。'));assert.equal(app.session,undefined);
   await post('leave',{sessionId:joined.sessionId});assert.equal((await post('state',{sessionId:joined.sessionId,seq:2,observation:{}})).status,400);
 });
 test('new runtime export removes recipes deleted by a changed datapack',async t=>{

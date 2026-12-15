@@ -19,7 +19,7 @@ import {placeContext} from './companionship.mjs';
 
 const json=(res,status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value));};
 export const companionProfile={version:'1.20.1 / 1.21.1',mode:'companion',singleplayerOnly:true,loaders:['Fabric 0.16.14','Forge 47.4.22'],modpacks:['元素觉醒 1.4.6','Lets go Cobblemon Master 4.7.1'],capabilities:[{name:'私人文字聊天',status:'客户端陪伴',note:'游戏内按 T；模型服务在本机运行。'},{name:'球体跟随',status:'客户端形象',note:'不生成第二名玩家；可在私人单人世界开启物品赠礼。'},{name:'整合包资料',status:'按来源覆盖',note:'常见配方、任务与手册；特殊机制需核实。'}]};
-export async function createCompanionAPI({store,provider,visionProvider,emit,role,getMode,setMode,legacy,directory,profiles:initialProfiles,request}) {
+export async function createCompanionAPI({store,provider,visionProvider,emit,role,directory,profiles:initialProfiles,request}) {
   const voice=new VoiceService(store);
   const profiles=(initialProfiles??await configuredProfiles(store)).map(p=>pairProfile(store,p));let sequence=0,closed=false;const events=[],jobs=new Set();
   const broadcast=event=>{if(event.type==='companion_cancel')voice.cancel();events.push({...event,eventId:++sequence});if(events.length>300)events.shift();emit(event);};
@@ -77,9 +77,8 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
       return {profiles:profiles.map(publicProfile),knowledge:knowledge.packs().map(p=>knowledge.status(p.id)),setup:{pack:pack&&{id:pack.id,name:pack.name},instance:link?.id,profileId:target?.id,name:profile?.name,path:target?.gameDir||link?.path,version:profile?.version,loader:profile?.loader,canInstall:link?.canInstall??Boolean(target&&gameTarget(target.version??'1.20.1',target.loader)),installed:!!stored,live:chat.client&&chat.seq>=0&&chat.now()-chat.lastSeen<12000?{profileId:chat.client.profileId,roleId:chat.role?.id,world:chat.observation?.worldName||chat.world}:null}};
     },
     async native(req,res,url,body) {
-      if(url.pathname==='/companion/v1/health'){json(res,200,{app:'TogetherPlayMC',version:appVersion,protocol:1,capabilities:journeyCapabilities,mode:getMode()});return;}
+      if(url.pathname==='/companion/v1/health'){json(res,200,{app:'TogetherPlayMC',version:appVersion,protocol:1,capabilities:journeyCapabilities,mode:'companion'});return;}
       const profile=auth(req);if(!profile){json(res,403,{error:'伙伴配对凭据无效，请在控制台重新安装配置。'});return;}
-      if(getMode()!=='companion'){json(res,409,{error:'当前选择了旧版操作模式。',mode:'legacy'});return;}
       const b=req.method==='GET'?Object.fromEntries(url.searchParams):await body(req);
       const route=url.pathname.replace('/companion/v1/','');
       if(route==='handshake'&&req.method==='POST'){
@@ -153,9 +152,6 @@ export async function createCompanionAPI({store,provider,visionProvider,emit,rol
           else profiles.push(pairProfile(store,p));store.set('setupFocus',{profile:existing?.id??p.id});store.set('gameProfiles',profiles.map(publicProfile));json(res,200,{profiles:profiles.map(publicProfile)});break;
         }
         case '/api/companion/restore': {const p=profiles.find(p=>p.id===b.profileId),m=p&&store.get('installation:'+p.id);if(!m)throw Error('还没有可恢复的安装备份。');const restored=await restoreProfile(m);store.set('installation:'+p.id,null);json(res,200,restored);break;}
-        case '/api/companion/mode':
-          if(!['companion','legacy'].includes(b.mode))throw new Error('陪伴模式无效。');
-          legacy.leave();chat.detach();setMode(b.mode);json(res,200,{mode:b.mode});break;
         case '/api/companion/install': {
           const p=profiles.find(p=>p.id===b.profileId);if(!p)throw new Error('游戏配置不存在。');
           if(chat.client?.profileId===p.id)throw new Error('请先保存并退出这个游戏，再安装模组。');

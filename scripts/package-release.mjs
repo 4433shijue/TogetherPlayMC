@@ -10,7 +10,7 @@ const copy=async(from,to=from)=>{await fs.mkdir(path.dirname(path.join(stage,to)
 for(const name of ['src','web','package.json','package-lock.json','start-together.cmd','start-neoforge-preview.cmd','README.md','CREDITS.md','LICENSE.md','THIRD_PARTY_NOTICES.md','third-party-licenses'])await copy(name);
 if(!process.argv.includes('--refresh'))await copy('node_modules');
 else for(const pkg of ['koffi','@koromix/koffi-win32-x64'])await copy('node_modules/'+pkg);
-for(const name of ['prepare-companion.mjs','prepare-vanilla.mjs','apply-update.mjs','rollback-update.mjs','local-voice.ps1'])await copy('scripts/'+name);
+for(const name of ['apply-update.mjs','rollback-update.mjs','local-voice.ps1'])await copy('scripts/'+name);
 await copy('runtime/node/node.exe');for(const t of gameTargets.filter(t=>t.api))await copy('runtime/cache/fabric-api-'+t.api+'.jar');
 await copy('runtime/models/Xenova/paraphrase-multilingual-MiniLM-L12-v2');
 await copy('docs/cache-open-source-review.md','cache-open-source-review.md');
@@ -21,7 +21,7 @@ if(!process.argv.includes('--refresh')){await fs.cp(path.join(root,'desktop/node
 await fs.mkdir(path.join(stage,'resources/app'),{recursive:true});for(const name of ['main.cjs','service-startup.cjs','preload.cjs','start.html','start.js','start.css'])await copy('desktop/'+name,'resources/app/'+name);
 await fs.writeFile(path.join(stage,'resources/app/package.json'),JSON.stringify({name:'togetherplaymc-desktop',version:appVersion,main:'main.cjs'}));
 await fs.writeFile(path.join(stage,'更新旧版.cmd'),'@echo off\r\ncd /d "%~dp0"\r\n"runtime\\node\\node.exe" "scripts\\apply-update.mjs"\r\n');
-await fs.writeFile(path.join(stage,'请先读我.txt'),'一起玩 MC '+appVersion+'\r\n\r\n解压整个文件夹，第一次双击 TogetherPlayMC.exe 会在当前用户桌面创建“一起玩 MC”快捷方式。以后直接双击桌面快捷方式即可打开。\r\n双击 TogetherPlayMC.exe 后，选择“开始连接” → “连接与安装” → “添加我的游戏”。\r\n也可以双击 start-together.cmd 使用网页版。\r\n完整图文教程在控制台“连接与安装”中。\r\n朋友需要自己的模型接口和已安装好的 1.20.1 Fabric / Forge 或 1.21.1 Fabric 游戏。\r\n用户数据默认保存到 %LOCALAPPDATA%\\TogetherPlayMC\\data，首次启动会自动迁移可识别的旧版 data。\r\n不要只复制 EXE。不要把含有个人 data 的使用中目录转发朋友。\r\n关闭桌面窗口会收进托盘，右键托盘可退出本地服务。\r\n');
+await fs.writeFile(path.join(stage,'请先读我.txt'),'一起玩 MC '+appVersion+'\r\n\r\n解压整个文件夹，第一次双击 TogetherPlayMC.exe 会在当前用户桌面创建“一起玩 MC”快捷方式。以后直接双击桌面快捷方式即可打开。\r\n双击 TogetherPlayMC.exe 后，选择“开始连接” → “设置 → 游戏管理” → “添加我的游戏”。\r\n也可以双击 start-together.cmd 使用网页版。\r\n完整图文教程在控制台“设置 → 游戏管理”中。\r\n朋友需要自己的模型接口和已安装好的 1.20.1 Fabric / Forge 或 1.21.1 Fabric 游戏。\r\n用户数据默认保存到 %LOCALAPPDATA%\\TogetherPlayMC\\data，首次启动会自动迁移可识别的旧版 data。\r\n不要只复制 EXE。不要把含有个人 data 的使用中目录转发朋友。\r\n关闭桌面窗口会收进托盘，右键托盘可退出本地服务。\r\n');
 await fs.writeFile(path.join(stage,'创建桌面快捷方式.cmd'),[
  '@echo off',
  'setlocal',

@@ -32,5 +32,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: neoforge-1.21.1-preview
-          path: companion-mod/neoforge1211/build/libs/together-companion-neoforge-1.21.1-0.17.0.jar
+          path: companion-mod/neoforge1211/build/libs/together-companion-neoforge-1.21.1-0.18.0.jar
           if-no-files-found: error
